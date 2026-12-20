@@ -135,7 +135,7 @@ ThemeData hessaTheme() {
         color: AppColors.ink,
       ),
     ),
-    cardTheme: CardTheme(
+    cardTheme: CardThemeData(
       color: AppColors.surface,
       elevation: 0,
       margin: EdgeInsets.zero,
