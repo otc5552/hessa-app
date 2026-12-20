@@ -9,6 +9,7 @@ import '../../core/providers.dart';
 import '../../core/strings.dart';
 import '../../core/ui.dart';
 import '../inbox/inbox_screens.dart';
+import '../update/update_banner.dart';
 import '../auth/auth_repo.dart';
 import 'teacher_repo.dart';
 
@@ -64,6 +65,7 @@ class TeacherHomeScreen extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
           children: [
+            const UpdateBanner(),
             profile.when(
               data: (p) => Text('أهلًا ${p?['full_name'] ?? ''}',
                   style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),

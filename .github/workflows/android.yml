@@ -37,17 +37,30 @@ jobs:
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
 
+      # One version string, three places: the pubspec, the dart-define the app
+      # reads, and version.txt beside the APK. The app updates itself only when
+      # the published version is newer than its own.
+      - name: Version
+        run: |
+          VERSION="1.0.0+${GITHUB_RUN_NUMBER}"
+          sed -i "s/^version: .*/version: $VERSION/" pubspec.yaml
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "built version $VERSION"
+
       - name: Build APK
         run: |
           flutter build apk --debug \
+            --dart-define=APP_VERSION="$APP_VERSION" \
             --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
             --dart-define=SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}"
 
-      - name: Checksum
+      - name: Checksum and version marker
         run: |
           cd build/app/outputs/flutter-apk
           sha256sum app-debug.apk > apk.sha256
-          ls -l app-debug.apk apk.sha256
+          printf '%s\n' "$APP_VERSION" > version.txt
+          cat version.txt
+          ls -l app-debug.apk apk.sha256 version.txt
 
       - name: Publish to the rolling apk-latest release
         env:
@@ -57,9 +70,11 @@ jobs:
             || gh release create apk-latest \
                  --title "Hessa APK (latest)" \
                  --notes-file .github/release-notes.md
+          gh release edit apk-latest --title "Hessa APK $APP_VERSION"
           gh release upload apk-latest \
             build/app/outputs/flutter-apk/app-debug.apk \
             build/app/outputs/flutter-apk/apk.sha256 \
+            build/app/outputs/flutter-apk/version.txt \
             --clobber
           gh release view apk-latest --json assets \
             --jq '.assets[] | "\(.name) \(.size) bytes"'

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Where the updater keeps the APK before handing it to the installer.
+     Directory.systemTemp on Android is the app's cache directory, so the
+     cache-path entry is the one that matters; files-path is here for a future
+     download location that survives a cache wipe. -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="updates" path="."/>
+    <files-path name="files" path="."/>
+</paths>
