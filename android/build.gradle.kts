@@ -22,9 +22,9 @@ subprojects {
 // flutter.compileSdkVersion; this lifts every library module to the same level
 // so the AAR metadata check passes.
 subprojects {
-    plugins.withId("com.android.library") {
-        extensions.configure<com.android.build.api.dsl.LibraryExtension>("android") {
-            compileSdk = 36
+    afterEvaluate {
+        extensions.findByType(com.android.build.api.dsl.LibraryExtension::class.java)?.let {
+            it.compileSdk = 36
         }
     }
 }
