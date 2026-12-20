@@ -13,7 +13,15 @@ import 'package:hessa_app/main.dart' as app;
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
+  // Android needs the Flutter surface converted to an image before any screenshot,
+  // once per run; without it takeScreenshot throws
+  // "Bad state: Call convertFlutterSurfaceToImage() before taking a screenshot".
+  var surfaceReady = false;
   Future<void> snap(String name) async {
+    if (!surfaceReady) {
+      await binding.convertFlutterSurfaceToImage();
+      surfaceReady = true;
+    }
     await binding.takeScreenshot(name);
   }
 
