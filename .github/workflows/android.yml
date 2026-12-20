@@ -47,6 +47,30 @@ jobs:
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "built version $VERSION"
 
+      # Every published APK must carry the same signing certificate, or Android
+      # refuses to install an update over the installed app. The keystore lives
+      # in repo secrets and is written here only for the build; nothing is
+      # committed.
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "KEYSTORE_BASE64 is not set: refusing to build an APK that would be signed with a per-run debug key" >&2
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/app/hessa-release.jks
+          {
+            echo "storeFile=hessa-release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > android/key.properties
+          ls -l android/app/hessa-release.jks
+
       - name: Build APK
         run: |
           flutter build apk --debug \
@@ -61,6 +85,12 @@ jobs:
           printf '%s\n' "$APP_VERSION" > version.txt
           cat version.txt
           ls -l app-debug.apk apk.sha256 version.txt
+
+      - name: Signing certificate
+        run: |
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1)"
+          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-debug.apk
+          rm -f android/app/hessa-release.jks android/key.properties
 
       - name: Publish to the rolling apk-latest release
         env:

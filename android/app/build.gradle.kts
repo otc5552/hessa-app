@@ -1,7 +1,18 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Read the CI-provided signing material, if it is there.
+val keystorePropertiesFile = rootProject.file("key.properties")
+val keystoreProperties = Properties()
+val stableKeyAvailable = keystorePropertiesFile.exists()
+if (stableKeyAvailable) {
+    FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
 }
 
 android {
@@ -29,11 +40,37 @@ android {
         versionName = flutter.versionName
     }
 
+    // One stable signing key. Android refuses to install an update whose
+    // certificate differs from the installed app, so every published APK has to
+    // be signed with the same key - a per-run debug keystore would break the
+    // in-app updater on every device. The keystore and android/key.properties
+    // are written by CI from repo secrets and are never committed; when they are
+    // absent (a plain local checkout) the build falls back to the debug key.
+    signingConfigs {
+        if (stableKeyAvailable) {
+            create("stable") {
+                storeFile = file(keystoreProperties["storeFile"] as String)
+                storePassword = keystoreProperties["storePassword"] as String
+                keyAlias = keystoreProperties["keyAlias"] as String
+                keyPassword = keystoreProperties["keyPassword"] as String
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (stableKeyAvailable) {
+                signingConfigs.getByName("stable")
+            } else {
+                signingConfigs.getByName("debug")
+            }
+        }
+        debug {
+            // The published APK is a debug build, so it has to carry the stable
+            // certificate too, otherwise an update cannot install over it.
+            if (stableKeyAvailable) {
+                signingConfig = signingConfigs.getByName("stable")
+            }
         }
     }
 }
