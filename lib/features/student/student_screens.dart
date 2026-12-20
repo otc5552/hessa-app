@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/providers.dart';
+import '../../core/brand.dart';
 import '../../core/strings.dart';
 import '../../core/ui.dart';
 import '../inbox/inbox_screens.dart';
@@ -77,7 +78,13 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(S.appName),
+        title: Row(
+          children: const [
+            BrandMark(size: 30, radius: 8),
+            SizedBox(width: 8),
+            Text(S.appName),
+          ],
+        ),
         actions: [
           IconButton(icon: const Icon(Icons.chat_bubble_outline), onPressed: () => context.push('/chats')),
           IconButton(icon: const Icon(Icons.event_note_outlined), onPressed: () => context.push('/bookings')),
@@ -85,7 +92,9 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
           IconButton(icon: const Icon(Icons.person_outline), onPressed: () => context.push('/profile')),
         ],
       ),
-      body: RefreshIndicator(
+      body: BrandBackground(
+        scrim: 0.6,
+        child: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(openGroupsProvider);
           ref.invalidate(teacherDirectoryProvider);
@@ -187,6 +196,7 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
               ),
           ],
         ),
+      ),
       ),
     );
   }

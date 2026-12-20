@@ -105,7 +105,7 @@ class AppColors {
   static const bg = Color(0xFFF6F7F4);
   static const surface = Colors.white;
   static const ink = Color(0xFF14231F);
-  static const muted = Color(0xFF6B7A74);
+  static const muted = Color(0xFF5A6A63);
   static const line = Color(0xFFE2E6E1);
   static const success = Color(0xFF2E7D32);
   static const warn = Color(0xFFB26A00);

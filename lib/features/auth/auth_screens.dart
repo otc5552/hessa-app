@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/brand.dart';
 import '../../core/providers.dart';
 import '../../core/strings.dart';
 import '../../core/ui.dart';
@@ -13,7 +14,9 @@ class RoleSelectScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
+      backgroundColor: AppColors.bg,
+      body: BrandBackground(
+        child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
           child: Column(
@@ -22,17 +25,7 @@ class RoleSelectScreen extends StatelessWidget {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Text('ح',
-                        style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
-                  ),
+                  const BrandMark(size: 52, radius: 14),
                   const SizedBox(width: 12),
                   const Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -72,6 +65,7 @@ class RoleSelectScreen extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -345,12 +339,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text(S.login)),
-      body: SafeArea(
+      body: BrandBackground(
+        child: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              const Center(child: BrandMark(size: 104)),
+              const SizedBox(height: 18),
               TextFormField(
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
@@ -382,6 +379,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ),
         ),
       ),
+      ),
     );
   }
 }
@@ -395,7 +393,20 @@ class StartRouterScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(myProfileProvider);
     return profile.when(
-      loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
+      loading: () => const Scaffold(
+        body: BrandBackground(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                BrandMark(size: 120),
+                SizedBox(height: 20),
+                SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2)),
+              ],
+            ),
+          ),
+        ),
+      ),
       error: (e, _) => Scaffold(
         body: ErrorView(message: friendlyError(e), onRetry: () => ref.invalidate(myProfileProvider)),
       ),

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/providers.dart';
+import '../../core/brand.dart';
 import '../../core/strings.dart';
 import '../../core/ui.dart';
 import '../inbox/inbox_screens.dart';
@@ -43,7 +44,13 @@ class TeacherHomeScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(S.appName),
+        title: Row(
+          children: const [
+            BrandMark(size: 30, radius: 8),
+            SizedBox(width: 8),
+            Text(S.appName),
+          ],
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.chat_bubble_outline),
@@ -56,7 +63,9 @@ class TeacherHomeScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: RefreshIndicator(
+      body: BrandBackground(
+        scrim: 0.6,
+        child: RefreshIndicator(
         onRefresh: () async {
           ref.invalidate(creditAccountProvider);
           ref.invalidate(myGroupsProvider);
@@ -217,6 +226,7 @@ class TeacherHomeScreen extends ConsumerWidget {
             ),
           ],
         ),
+      ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push('/create-group'),
