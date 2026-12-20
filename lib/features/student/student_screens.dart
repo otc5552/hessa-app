@@ -1,0 +1,543 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/providers.dart';
+import '../../core/strings.dart';
+import '../../core/ui.dart';
+import '../auth/auth_repo.dart';
+import 'student_repo.dart';
+
+final studentRepoProvider = Provider<StudentRepo>((ref) => StudentRepo(ref.watch(supabaseProvider)));
+
+final openGroupsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  ref.watch(authStateProvider);
+  return ref.watch(studentRepoProvider).openGroups();
+});
+
+final teacherDirectoryProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  ref.watch(authStateProvider);
+  return ref.watch(studentRepoProvider).teachers();
+});
+
+final myBookingsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  ref.watch(authStateProvider);
+  return ref.watch(studentRepoProvider).myBookings();
+});
+
+class StudentHomeScreen extends ConsumerStatefulWidget {
+  const StudentHomeScreen({super.key});
+
+  @override
+  ConsumerState<StudentHomeScreen> createState() => _StudentHomeScreenState();
+}
+
+class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
+  int _tab = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final profile = ref.watch(myProfileProvider);
+    final student = ref.watch(myStudentProfileProvider).valueOrNull;
+    final groups = ref.watch(openGroupsProvider);
+    final teachers = ref.watch(teacherDirectoryProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(S.appName),
+        actions: [
+          IconButton(icon: const Icon(Icons.event_note_outlined), onPressed: () => context.push('/bookings')),
+          IconButton(icon: const Icon(Icons.person_outline), onPressed: () => context.push('/profile')),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: () async {
+          ref.invalidate(openGroupsProvider);
+          ref.invalidate(teacherDirectoryProvider);
+        },
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: [
+            profile.when(
+              data: (p) => Text('أهلًا ${p?['full_name'] ?? ''}',
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
+              loading: () => const SizedBox(height: 28),
+              error: (_, __) => const SizedBox.shrink(),
+            ),
+            const SizedBox(height: 4),
+            ref.watch(stagesProvider).maybeWhen(
+                  data: (rows) {
+                    final sid = student?['stage_id'];
+                    final name = rows.firstWhere((s) => s['id'] == sid,
+                        orElse: () => const {})['name_ar'];
+                    return Text(name == null ? 'اختار مرحلتك من حسابك' : 'مرحلتك: $name',
+                        style: const TextStyle(fontSize: 13, color: AppColors.muted));
+                  },
+                  orElse: () => const SizedBox.shrink(),
+                ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                _Seg(label: S.browse, selected: _tab == 0, onTap: () => setState(() => _tab = 0)),
+                const SizedBox(width: 8),
+                _Seg(label: S.teachers, selected: _tab == 1, onTap: () => setState(() => _tab = 1)),
+              ],
+            ),
+            const SizedBox(height: 14),
+            if (_tab == 0)
+              groups.when(
+                loading: () => const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (e, _) => ErrorView(message: friendlyError(e), onRetry: () => ref.invalidate(openGroupsProvider)),
+                data: (rows) => rows.isEmpty
+                    ? const EmptyState(message: 'مفيش مجموعات متاحة دلوقتي.', icon: Icons.groups_outlined)
+                    : Column(children: [for (final g in rows) _GroupCard(group: g)]),
+              )
+            else
+              teachers.when(
+                loading: () => const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (e, _) => ErrorView(
+                    message: friendlyError(e), onRetry: () => ref.invalidate(teacherDirectoryProvider)),
+                data: (rows) => rows.isEmpty
+                    ? const EmptyState(message: 'مفيش معلمين معتمدين بعد.', icon: Icons.person_search_outlined)
+                    : Column(children: [for (final t in rows) _TeacherCard(teacher: t)]),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Seg extends StatelessWidget {
+  const _Seg({required this.label, required this.selected, required this.onTap});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primary : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: selected ? AppColors.primary : AppColors.line),
+          ),
+          child: Text(label,
+              style: TextStyle(
+                  color: selected ? Colors.white : AppColors.ink, fontWeight: FontWeight.w600)),
+        ),
+      ),
+    );
+  }
+}
+
+class _GroupCard extends StatelessWidget {
+  const _GroupCard({required this.group});
+  final Map<String, dynamic> group;
+
+  @override
+  Widget build(BuildContext context) {
+    final booked = (group['booked_seats'] ?? 0) as int;
+    final cap = (group['max_students'] ?? 4) as int;
+    final starts = parseTs(group['starts_at']);
+    return AppCard(
+      onTap: () => context.push('/group/${group['id']}'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(group['title'] as String? ?? '',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+              ),
+              StatusChip(
+                label: booked >= cap ? S.full : '${cap - booked} ${S.freeSeats}',
+                tone: booked >= cap ? ChipTone.danger : ChipTone.success,
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text('${group['subject'] ?? ''} • ${group['stage'] ?? ''} • ${group['grade'] ?? ''}',
+              style: const TextStyle(fontSize: 13, color: AppColors.muted)),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              const Icon(Icons.schedule, size: 15, color: AppColors.muted),
+              const SizedBox(width: 4),
+              Text(starts == null ? '' : fmtDateTime(starts),
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+              const Spacer(),
+              Text(egp((group['student_price_egp'] ?? 0) as num),
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.primary)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Text(group['teacher_name'] as String? ?? '',
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+              const Spacer(),
+              SeatsRow(booked: booked, cap: cap),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TeacherCard extends StatelessWidget {
+  const _TeacherCard({required this.teacher});
+  final Map<String, dynamic> teacher;
+
+  @override
+  Widget build(BuildContext context) {
+    final rating = (teacher['rating_avg'] ?? 0) as num;
+    return AppCard(
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 24,
+            backgroundColor: const Color(0xFFE7F0EE),
+            child: Text(
+              (teacher['full_name'] as String? ?? '?').characters.first,
+              style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700, fontSize: 18),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(teacher['full_name'] as String? ?? '',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                const SizedBox(height: 3),
+                Text(
+                  '${teacher['specialty'] ?? 'معلم'} • ${teacher['years_experience'] ?? 0} سنة خبرة',
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                ),
+                const SizedBox(height: 5),
+                Row(
+                  children: [
+                    const Icon(Icons.star, size: 14, color: AppColors.accent),
+                    const SizedBox(width: 3),
+                    Text('${rating.toStringAsFixed(1)} (${teacher['rating_count'] ?? 0})',
+                        style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                    const SizedBox(width: 10),
+                    Text('${teacher['open_groups'] ?? 0} مجموعة مفتوحة',
+                        style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class GroupDetailsScreen extends ConsumerStatefulWidget {
+  const GroupDetailsScreen({super.key, required this.groupId});
+  final String groupId;
+
+  @override
+  ConsumerState<GroupDetailsScreen> createState() => _GroupDetailsScreenState();
+}
+
+class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _book() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(studentRepoProvider).bookSeat(widget.groupId);
+      ref.invalidate(openGroupsProvider);
+      ref.invalidate(myBookingsProvider);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('اتأكد المقعد فورًا. باقي الدفع للمعلم مباشرة.')),
+      );
+    } catch (e) {
+      setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final future = ref.watch(groupDetailsProvider(widget.groupId));
+    return Scaffold(
+      appBar: AppBar(title: const Text('تفاصيل المجموعة')),
+      body: future.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => ErrorView(message: friendlyError(e), onRetry: () => ref.invalidate(groupDetailsProvider(widget.groupId))),
+        data: (data) {
+          if (data == null) return const EmptyState(message: 'المجموعة غير متاحة.');
+          final g = data['group'] as Map<String, dynamic>;
+          final booking = data['booking'] as Map<String, dynamic>?;
+          final target = data['target'] as Map<String, dynamic>?;
+          final booked = (g['booked_seats'] ?? 0) as int;
+          final cap = (g['max_students'] ?? 4) as int;
+          final starts = parseTs(g['starts_at']);
+          final teacherName =
+              ((g['teacher_profiles'] as Map?)?['profiles'] as Map?)?['full_name'] as String? ?? '';
+          final open = (g['status'] == 'published' || g['status'] == 'filling') && booked < cap;
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [
+              AppCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(g['title'] as String? ?? '',
+                              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                        ),
+                        StatusChip(
+                          label: booked >= cap ? S.full : '${cap - booked} ${S.freeSeats}',
+                          tone: booked >= cap ? ChipTone.danger : ChipTone.success,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text('${(g['subjects'] as Map?)?['name_ar'] ?? ''} • ${(g['educational_stages'] as Map?)?['name_ar'] ?? ''} • ${(g['grades'] as Map?)?['name_ar'] ?? ''}',
+                        style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+                    const SizedBox(height: 12),
+                    _Row(icon: Icons.person_outline, text: 'المعلم: $teacherName'),
+                    _Row(icon: Icons.schedule, text: starts == null ? '' : fmtDateTime(starts)),
+                    _Row(icon: Icons.timer_outlined, text: '${g['duration_minutes']} دقيقة'),
+                    _Row(icon: Icons.payments_outlined, text: 'سعر الطالب: ${egp((g['student_price_egp'] ?? 0) as num)}'),
+                    const SizedBox(height: 10),
+                    SeatsRow(booked: booked, cap: cap),
+                    if ((g['description'] as String?)?.isNotEmpty == true) ...[
+                      const SizedBox(height: 12),
+                      Text(g['description'] as String, style: const TextStyle(fontSize: 13, height: 1.5)),
+                    ],
+                  ],
+                ),
+              ),
+              if (booking != null) ...[
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.check_circle, color: AppColors.success),
+                          const SizedBox(width: 8),
+                          const Text('أنت محجوز في المجموعة دي',
+                              style: TextStyle(fontWeight: FontWeight.w700)),
+                          const Spacer(),
+                          StatusChip(
+                            label: statusLabel(booking['seat_status'] as String?),
+                            tone: toneForStatus(booking['seat_status'] as String?),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text('رقم الحجز: ${booking['booking_number']}',
+                          textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.left,
+                          style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                      if (target != null) ...[
+                        const Divider(height: 20),
+                        const Text('حوّل قيمة الحصة للمعلم على:',
+                            style: TextStyle(fontSize: 13, color: AppColors.muted)),
+                        const SizedBox(height: 6),
+                        Text('${walletProviders[target['provider']] ?? target['provider']} — ${target['account_number']}',
+                            textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.left,
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                        Text(target['account_holder_name'] as String? ?? '',
+                            style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                        const SizedBox(height: 6),
+                        const Text('حِصّة مش بتستلم فلوس الطلاب؛ التحويل بينك وبين المعلم.',
+                            style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                      ],
+                    ],
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          final notice = await ref.read(studentRepoProvider).cancellationNotice();
+                          if (!context.mounted) return;
+                          final ok = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: const Text(S.cancelBooking),
+                              content: Text(notice.isEmpty ? S.noRefundNotice : notice,
+                                  style: const TextStyle(height: 1.6)),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: const Text('تأكيد الإلغاء'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (ok != true) return;
+                          try {
+                            await ref.read(studentRepoProvider).cancelBooking(booking['id'] as String);
+                            ref.invalidate(groupDetailsProvider(widget.groupId));
+                            ref.invalidate(openGroupsProvider);
+                            ref.invalidate(myBookingsProvider);
+                          } catch (e) {
+                            if (mounted) setState(() => _error = friendlyError(e));
+                          }
+                        },
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.danger,
+                    minimumSize: const Size.fromHeight(46),
+                  ),
+                  icon: const Icon(Icons.close),
+                  label: const Text(S.cancelBooking),
+                ),
+              ] else
+                FilledButton(
+                  onPressed: (open && !_busy) ? _book : null,
+                  child: _busy
+                      ? const SizedBox(
+                          height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : Text(open ? S.bookSeat : 'الحجز مغلق'),
+                ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                ErrorView(message: _error!),
+              ],
+              const SizedBox(height: 10),
+              const Text(
+                'الحجز بيتأكد فورًا. الدفع للمعلم مباشرة، وحِصّة مش بتستلم أو ترد فلوس الحصص.',
+                style: TextStyle(fontSize: 12, color: AppColors.muted, height: 1.5),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  const _Row({required this.icon, required this.text});
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: AppColors.muted),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
+        ],
+      ),
+    );
+  }
+}
+
+final groupDetailsProvider = FutureProvider.family<Map<String, dynamic>?, String>((ref, id) async {
+  ref.watch(authStateProvider);
+  final repo = ref.watch(studentRepoProvider);
+  final group = await repo.group(id);
+  if (group == null) return null;
+  final booking = await repo.myBookingFor(id);
+  final target = booking == null ? null : await repo.paymentTarget(id);
+  return {'group': group, 'booking': booking, 'target': target};
+});
+
+class MyBookingsScreen extends ConsumerWidget {
+  const MyBookingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bookings = ref.watch(myBookingsProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text(S.myBookings)),
+      body: RefreshIndicator(
+        onRefresh: () async => ref.invalidate(myBookingsProvider),
+        child: bookings.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => ListView(children: [ErrorView(message: friendlyError(e), onRetry: () => ref.invalidate(myBookingsProvider))]),
+          data: (rows) => rows.isEmpty
+              ? const EmptyState(message: 'مفيش حجوزات بعد.', icon: Icons.event_available_outlined)
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                  children: [
+                    for (final b in rows)
+                      AppCard(
+                        onTap: () => context.push('/group/${b['group_id']}'),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text((b['lesson_groups'] as Map?)?['title'] as String? ?? '',
+                                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                                ),
+                                StatusChip(
+                                  label: statusLabel(b['seat_status'] as String?),
+                                  tone: toneForStatus(b['seat_status'] as String?),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              '${((b['lesson_groups'] as Map?)?['subjects'] as Map?)?['name_ar'] ?? ''} • '
+                              '${((b['lesson_groups'] as Map?)?['teacher_profiles'] as Map?)?['profiles']?['full_name'] ?? ''}',
+                              style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Text(
+                                  parseTs((b['lesson_groups'] as Map?)?['starts_at']) == null
+                                      ? ''
+                                      : fmtDateTime(parseTs((b['lesson_groups'] as Map?)?['starts_at'])!),
+                                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                                ),
+                                const Spacer(),
+                                Text(b['booking_number'] as String? ?? '',
+                                    textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.left,
+                                    style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}

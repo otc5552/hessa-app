@@ -1,0 +1,216 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import 'strings.dart';
+
+final _money = NumberFormat('#,##0', 'en');
+final _dateTime = DateFormat('EEEE d MMM • h:mm a', 'ar');
+final _date = DateFormat('d MMM yyyy', 'ar');
+
+String egp(num? v) => '${_money.format(v ?? 0)} ${S.egp}';
+String fmtDateTime(DateTime d) => _dateTime.format(d.toLocal());
+String fmtDate(DateTime d) => _date.format(d.toLocal());
+
+DateTime? parseTs(Object? v) => v == null ? null : DateTime.parse(v as String).toLocal();
+
+/// Small pill used for every status in the product, so a teacher's wallet,
+/// a group and a top-up all read the same way.
+class StatusChip extends StatelessWidget {
+  const StatusChip({super.key, required this.label, required this.tone});
+  final String label;
+  final ChipTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg) = switch (tone) {
+      ChipTone.success => (const Color(0xFFE6F4EA), AppColors.success),
+      ChipTone.warn => (const Color(0xFFFFF4DB), AppColors.warn),
+      ChipTone.danger => (const Color(0xFFFDE7E5), AppColors.danger),
+      ChipTone.neutral => (const Color(0xFFEEF1EE), AppColors.muted),
+      ChipTone.info => (const Color(0xFFE7F0EE), AppColors.primary),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
+      child: Text(
+        label,
+        style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}
+
+enum ChipTone { success, warn, danger, neutral, info }
+
+ChipTone toneForStatus(String? s) => switch (s) {
+      'approved' || 'active' || 'confirmed' || 'published' || 'full' => ChipTone.success,
+      'pending' || 'submitted' || 'under_review' || 'draft' || 'filling' || 'pending_review' =>
+        ChipTone.warn,
+      'rejected' || 'suspended' || 'cancelled' => ChipTone.danger,
+      _ => ChipTone.neutral,
+    };
+
+String statusLabel(String? s) => switch (s) {
+      'approved' => S.approved,
+      'active' => S.accountActive,
+      'pending' || 'pending_review' => S.pendingReview,
+      'submitted' => S.submitted,
+      'under_review' => S.pendingReview,
+      'rejected' => S.rejected,
+      'resubmission_required' => S.resubmission,
+      'confirmed' => 'مؤكد',
+      'cancelled' => 'ملغي',
+      'completed' => 'مكتمل',
+      'draft' => 'مسودة',
+      'published' => 'منشورة',
+      'filling' => 'بتتملي',
+      'full' => S.full,
+      'in_progress' => 'جارية',
+      'suspended' => 'موقوف',
+      _ => s ?? '—',
+    };
+
+class SectionHeader extends StatelessWidget {
+  const SectionHeader(this.title, {super.key, this.action, this.onAction});
+  final String title;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10, top: 4),
+      child: Row(
+        children: [
+          Text(title,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.ink)),
+          const Spacer(),
+          if (action != null)
+            TextButton(onPressed: onAction, child: Text(action!, style: const TextStyle(fontSize: 13))),
+        ],
+      ),
+    );
+  }
+}
+
+class AppCard extends StatelessWidget {
+  const AppCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.onTap});
+  final Widget child;
+  final EdgeInsets padding;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = Padding(padding: padding, child: child);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: onTap == null ? content : InkWell(borderRadius: BorderRadius.circular(16), onTap: onTap, child: content),
+    );
+  }
+}
+
+class EmptyState extends StatelessWidget {
+  const EmptyState({super.key, required this.message, this.icon = Icons.inbox_outlined});
+  final String message;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
+      child: Column(
+        children: [
+          Icon(icon, size: 40, color: AppColors.muted),
+          const SizedBox(height: 10),
+          Text(message, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.muted)),
+        ],
+      ),
+    );
+  }
+}
+
+class ErrorView extends StatelessWidget {
+  const ErrorView({super.key, required this.message, this.onRetry});
+  final String message;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFDE7E5),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.error_outline, color: AppColors.danger),
+                const SizedBox(width: 10),
+                Expanded(child: Text(message, style: const TextStyle(color: AppColors.danger))),
+              ],
+            ),
+          ),
+          if (onRetry != null) ...[
+            const SizedBox(height: 12),
+            OutlinedButton(onPressed: onRetry, child: const Text(S.retry)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Turns a raw Postgres/PostgREST error into something a user can act on.
+String friendlyError(Object e) {
+  final raw = e.toString();
+  if (raw.contains('insufficient_credit')) return S.needCredit;
+  if (raw.contains('wallet_not_approved')) return S.noWallet;
+  if (raw.contains('teacher_not_approved')) return 'حساب المعلم لم يُعتمد بعد.';
+  if (raw.contains('group_full')) return 'المجموعة اكتملت، جرّب مجموعة تانية.';
+  if (raw.contains('already_booked')) return 'أنت محجوز في المجموعة دي بالفعل.';
+  if (raw.contains('group_has_students')) return 'المجموعة فيها طلاب، لازم الإدارة تلغيها.';
+  if (raw.contains('not_allowed')) return 'الإجراء ده مش مسموح لحسابك.';
+  if (raw.contains('topup_below_minimum')) return 'الحد الأدنى للشحن ٤٠ جنيه.';
+  if (raw.contains('reason_required')) return 'اكتب السبب أولًا.';
+  if (raw.contains('Invalid login credentials')) return 'البريد أو كلمة المرور غير صحيحة.';
+  if (raw.contains('User already registered')) return 'البريد مسجّل بالفعل، سجّل الدخول.';
+  if (raw.contains('SocketException') || raw.contains('Failed host lookup')) {
+    return 'مش قادر أوصل للسيرفر. اتأكد من الاتصال.';
+  }
+  return raw.length > 180 ? '${raw.substring(0, 180)}…' : raw;
+}
+
+class SeatsRow extends StatelessWidget {
+  const SeatsRow({super.key, required this.booked, required this.cap});
+  final int booked;
+  final int cap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        for (var i = 0; i < cap; i++)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 4),
+            child: Icon(
+              i < booked ? Icons.person : Icons.person_outline,
+              size: 18,
+              color: i < booked ? AppColors.primary : AppColors.line,
+            ),
+          ),
+        const SizedBox(width: 6),
+        Text('$booked/$cap', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+      ],
+    );
+  }
+}

@@ -1,0 +1,101 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/providers.dart';
+import '../../core/strings.dart';
+import '../../core/ui.dart';
+import '../auth/auth_repo.dart';
+
+class ProfileScreen extends ConsumerWidget {
+  const ProfileScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final profile = ref.watch(myProfileProvider);
+    final user = ref.watch(currentUserProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('حسابي')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        children: [
+          profile.when(
+            loading: () => const Center(child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator())),
+            error: (e, _) => ErrorView(message: friendlyError(e)),
+            data: (p) => AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 26,
+                        backgroundColor: const Color(0xFFE7F0EE),
+                        child: Text(
+                          (p?['full_name'] as String? ?? '؟').characters.first,
+                          style: const TextStyle(
+                              color: AppColors.primary, fontSize: 20, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(p?['full_name'] as String? ?? '',
+                                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                            Text(user?.email ?? '',
+                                textDirection: TextDirection.ltr,
+                                style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                          ],
+                        ),
+                      ),
+                      StatusChip(
+                        label: statusLabel(p?['status'] as String?),
+                        tone: toneForStatus(p?['status'] as String?),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 24),
+                  Text('نوع الحساب: ${p?['role'] == 'teacher' ? S.roleTeacher : S.roleStudent}',
+                      style: const TextStyle(fontSize: 13)),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('عن التطبيق', style: TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                const Text(
+                  'حِصّة بتجمع الطلاب في مجموعات من ٤ طلاب كحد أقصى مع معلم معتمد. '
+                  'الطالب بيحجز مقعده فورًا، ويدفع للمعلم مباشرة. '
+                  'المعلم بيشتري رصيد المنصة (٤٠ جنيه لكل مجموعة) من محفظة المنصة.',
+                  style: TextStyle(fontSize: 13, color: AppColors.muted, height: 1.6),
+                ),
+                const SizedBox(height: 8),
+                Text(S.demoNote, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.danger,
+              minimumSize: const Size.fromHeight(48),
+            ),
+            onPressed: () async {
+              await ref.read(authRepoProvider).signOut();
+              if (context.mounted) context.go('/role');
+            },
+            icon: const Icon(Icons.logout),
+            label: const Text(S.logout),
+          ),
+        ],
+      ),
+    );
+  }
+}
