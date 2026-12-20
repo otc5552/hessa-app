@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 /// hunting through widgets.
 class S {
   static const appName = 'حِصّة';
+  static const documentsNote =
+      'الصور بس اللي بتترفع دلوقتي. لو عندك PDF، صوّر الورقة أو ابعت نسخة للدعم.';
   static const tagline = 'مجموعات دراسية صغيرة مع معلمين موثوقين';
 
   static const roleStudent = 'طالب';

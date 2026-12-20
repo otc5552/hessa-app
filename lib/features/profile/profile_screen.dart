@@ -99,7 +99,7 @@ class ProfileScreen extends ConsumerWidget {
                 const Text('عن التطبيق', style: TextStyle(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
                 const Text(
-                  'حِصّة بتجمع الطلاب في مجموعات من ٤ طلاب كحد أقصى مع معلم معتمد. '
+                  'حِصّة بتجمع الطلاب في مجموعات من ٣ طلاب كحد أقصى مع معلم معتمد. '
                   'الطالب بيحجز مقعده فورًا، ويدفع للمعلم مباشرة. '
                   'المعلم بيشتري رصيد المنصة (٤٠ جنيه لكل مجموعة) من محفظة المنصة.',
                   style: TextStyle(fontSize: 13, color: AppColors.muted, height: 1.6),

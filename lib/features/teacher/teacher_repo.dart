@@ -114,6 +114,7 @@ class TeacherRepo {
     required DateTime startsAt,
     required int durationMinutes,
     required int priceEgp,
+    required int seats,
   }) async {
     final inserted = await db
         .from('lesson_groups')
@@ -128,7 +129,7 @@ class TeacherRepo {
           'ends_at': startsAt.add(Duration(minutes: durationMinutes)).toUtc().toIso8601String(),
           'duration_minutes': durationMinutes,
           'student_price_egp': priceEgp,
-          'max_students': 4,
+          'max_students': seats,
           'status': 'draft',
         })
         .select('id')

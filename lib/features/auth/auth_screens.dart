@@ -421,12 +421,19 @@ class StartRouterScreen extends ConsumerWidget {
           );
         }
         final role = p['role'] as String;
+        // every new account waits for the owner's approval before it can be used
+        if (p['status'] != 'active' && role != 'admin') {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (context.mounted) context.go('/pending');
+          });
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!context.mounted) return;
           if (role == 'teacher') {
             context.go('/teacher');
           } else if (role == 'admin') {
-            context.go('/profile');
+            context.go('/owner');
           } else {
             final student = ref.read(myStudentProfileProvider).valueOrNull;
             final done = student?['onboarding_completed'] == true;

@@ -4,11 +4,14 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../features/auth/auth_screens.dart';
+import '../features/auth/pending_screen.dart';
 import '../features/call/call_screen.dart';
 import '../features/inbox/inbox_screens.dart';
 import '../features/profile/profile_screen.dart';
+import '../features/owner/owner_screen.dart';
 import '../features/student/student_screens.dart';
 import '../features/teacher/teacher_screens.dart';
+import '../features/teacher/documents_screen.dart';
 import 'providers.dart';
 
 class AuthRefresh extends ChangeNotifier {
@@ -46,6 +49,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
       GoRoute(path: '/start', builder: (_, __) => const StartRouterScreen()),
+      GoRoute(path: '/pending', builder: (_, __) => const PendingScreen()),
       GoRoute(path: '/onboarding/student', builder: (_, __) => const StudentOnboardingScreen()),
       GoRoute(path: '/onboarding/teacher', builder: (_, __) => const TeacherOnboardingScreen()),
       GoRoute(path: '/home', builder: (_, __) => const StudentHomeScreen()),
@@ -58,7 +62,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/wallet', builder: (_, __) => const WalletScreen()),
       GoRoute(path: '/topup', builder: (_, __) => const TopUpScreen()),
       GoRoute(path: '/create-group', builder: (_, __) => const CreateGroupScreen()),
+      GoRoute(path: '/documents', builder: (_, __) => const TeacherDocumentsScreen()),
       GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
+      GoRoute(path: '/owner', builder: (_, __) => const OwnerScreen()),
       GoRoute(path: '/notifications', builder: (_, __) => const NotificationsScreen()),
       GoRoute(path: '/chats', builder: (_, __) => const ConversationsScreen()),
       GoRoute(

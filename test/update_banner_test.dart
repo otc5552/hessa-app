@@ -16,7 +16,8 @@ void main() {
     await tester.pumpWidget(_app(const UpdateInfo(version: '1.0.0+57', apkUrl: 'https://example.invalid/a.apk')));
     await tester.pumpAndSettle();
     expect(find.text('فيه تحديث جديد (1.0.0+57)'), findsOneWidget);
-    expect(find.text('تحديث'), findsOneWidget);
+    // the download starts on its own; there is no download button to press
+    expect(find.text('تحديث'), findsNothing);
     // the one-time permission is said before it happens, not after it fails
     expect(find.textContaining('هيسألك تسمح بالتثبيت'), findsOneWidget);
   });

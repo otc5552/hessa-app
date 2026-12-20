@@ -206,11 +206,14 @@ String friendlyError(Object e) {
   if (raw.contains('topup_below_minimum')) return 'الحد الأدنى للشحن ٤٠ جنيه.';
   if (raw.contains('reason_required')) return 'اكتب السبب أولًا.';
   if (raw.contains('Invalid login credentials')) return 'البريد أو كلمة المرور غير صحيحة.';
+  if (raw.contains('account_pending')) return 'حسابك مستني موافقة الإدارة. هتقدر تستخدم التطبيق بعد الموافقة.';
+  if (raw.contains('documents_missing')) return 'فيه مستندات ناقصة للمعلم، لازم تتوفر قبل الاعتماد.';
+  if (raw.contains('national_id_expired')) return 'البطاقة منتهية، ارفع بطاقة سارية.';
   // Postgres check constraints arrive as 23514 with the constraint name in the
   // message. The app has to say what they mean instead of showing the code.
   if (raw.contains('23514') || raw.contains('violates check constraint')) {
     if (raw.contains('lesson_groups_price_range')) {
-      return 'السعر لازم يكون بين 100 و150 جنيه.';
+      return 'السعر لازم يكون بين 50 و1000 جنيه.';
     }
     if (raw.contains('teacher_topups_receipt_sha_format')) {
       return 'صورة الإيصال مش مقروءة، ارفعها تاني.';

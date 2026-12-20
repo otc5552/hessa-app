@@ -167,6 +167,22 @@ class TeacherHomeScreen extends ConsumerWidget {
               },
             ),
             const SizedBox(height: 14),
+            AppCard(
+              onTap: () => context.push('/documents'),
+              child: Row(
+                children: [
+                  const Icon(Icons.badge_outlined, color: AppColors.primary),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text('أوراق الاعتماد', style: TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                  const Text('ارفع الأربع أوراق', style: TextStyle(fontSize: 11, color: AppColors.muted)),
+                  const SizedBox(width: 6),
+                  const Icon(Icons.chevron_left, size: 18),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
             const _TeacherReviewsCard(),
             const SizedBox(height: 18),
             Row(
@@ -482,11 +498,40 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
   @override
   Widget build(BuildContext context) {
     final topups = ref.watch(myTopupsProvider);
+    final account = ref.watch(receivingAccountProvider).valueOrNull;
     return Scaffold(
       appBar: AppBar(title: const Text(S.topUp)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
+          if (account != null)
+            AppCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('حوّل على رقم المنصة', style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Text(
+                        '${walletProviders[account['provider']] ?? account['provider']} — ${account['account_number']}',
+                        textDirection: TextDirection.rtl,
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text('باسم ${account['account_holder_name'] ?? 'حِصّة'}',
+                      style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                  if ((account['instructions_ar'] as String?)?.isNotEmpty == true) ...[
+                    const SizedBox(height: 6),
+                    Text(account['instructions_ar'] as String,
+                        style: const TextStyle(fontSize: 12, color: AppColors.muted, height: 1.5)),
+                  ],
+                ],
+              ),
+            ),
+          if (account != null) const SizedBox(height: 10),
           if (_done)
             AppCard(
               child: Column(
@@ -647,6 +692,8 @@ class CreateGroupScreen extends ConsumerStatefulWidget {
 class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
   final _title = TextEditingController();
   final _price = TextEditingController(text: '120');
+  final _seats = TextEditingController(text: '4');
+  bool _foundationStage = false;
   final _desc = TextEditingController();
   String? _subjectId;
   String? _stageId;
@@ -661,6 +708,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
     _title.dispose();
     _desc.dispose();
     _price.dispose();
+    _seats.dispose();
     super.dispose();
   }
 
@@ -733,6 +781,12 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
               onChanged: (v) => setState(() {
                 _stageId = v;
                 _gradeId = null;
+                // التأسيس allows 3 seats; every other stage starts at 4
+                final picked = rows.firstWhere((s) => s['id'] == v, orElse: () => const {});
+                _foundationStage = '${picked['code'] ?? ''}' == 'foundation';
+                final min = _foundationStage ? 3 : 4;
+                final current = int.tryParse(_seats.text.trim()) ?? min;
+                if (current < min || current > 10) _seats.text = '$min';
               }),
             ),
           ),
@@ -757,7 +811,18 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
             decoration: const InputDecoration(
               labelText: 'سعر الدرس للطالب',
               suffixText: S.egp,
-              helperText: 'من 100 إلى 150 ج.م — إنت اللي بتحدد السعر، والمنصة بترفض أي رقم برّه المدى.',
+              helperText: 'من 50 إلى 1000 ج.م — إنت اللي بتحدد السعر، والمنصة بترفض أي رقم برّه المدى.',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _seats,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: 'عدد المقاعد',
+              helperText: _foundationStage
+                  ? 'التأسيس: من 3 إلى 10 مقاعد.'
+                  : 'من 4 إلى 10 مقاعد. الحصة بتفتح حتى لو مكتملتش.',
             ),
           ),
           const SizedBox(height: 12),
@@ -804,8 +869,14 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
                       setState(() => _error = 'املأ اسم المجموعة والمادة والمرحلة والصف.');
                       return;
                     }
-                    if (price == null || price < 100 || price > 150) {
-                      setState(() => _error = 'سعر الدرس لازم يكون من 100 لـ 150 ج.م.');
+                    if (price == null || price < 50 || price > 1000) {
+                      setState(() => _error = 'سعر الدرس لازم يكون من 50 لـ 1000 ج.م.');
+                      return;
+                    }
+                    final seats = int.tryParse(_seats.text.trim());
+                    final minSeats = _foundationStage ? 3 : 4;
+                    if (seats == null || seats < minSeats || seats > 10) {
+                      setState(() => _error = 'عدد المقاعد من $minSeats لـ 10.');
                       return;
                     }
                     setState(() {
@@ -822,12 +893,13 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
                             startsAt: _when,
                             durationMinutes: _duration,
                             priceEgp: price,
+                            seats: seats,
                           );
                       ref.invalidate(myGroupsProvider);
                       ref.invalidate(creditAccountProvider);
                       if (mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('تم نشر المجموعة. ٤ مقاعد متاحة.')),
+                          const SnackBar(content: Text('تم نشر المجموعة. المقاعد اللي اخترتها متاحة.')),
                         );
                         context.pop();
                       }
@@ -844,7 +916,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
           ),
           const SizedBox(height: 10),
           const Text(
-            'السعر اللي بتحدده لكل طالب، من 100 لـ 150 ${S.egp}. النشر يستهلك ٤٠ ${S.egp} من رصيدك ولا يُرد عند الإلغاء.',
+            'السعر اللي بتحدده لكل طالب، من 50 لـ 1000 ${S.egp}. النشر يستهلك ٤٠ ${S.egp} من رصيدك ولا يُرد عند الإلغاء.',
             style: TextStyle(fontSize: 12, color: AppColors.muted),
           ),
         ],
@@ -853,6 +925,19 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
   }
 }
 
+
+/// The platform's own receiving account, read from the database so the number
+/// the teacher sees is the same one the owner maintains.
+final receivingAccountProvider = FutureProvider<Map<String, dynamic>?>((ref) async {
+  final rows = await ref
+      .watch(supabaseProvider)
+      .from('platform_receiving_accounts')
+      .select('provider, account_number, account_holder_name, instructions_ar')
+      .eq('is_active', true)
+      .order('created_at', ascending: false)
+      .limit(1);
+  return rows.isEmpty ? null : Map<String, dynamic>.from(rows.first);
+});
 
 final myReviewsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
   ref.watch(authStateProvider);
