@@ -34,8 +34,8 @@ class AuthRepo {
     final res = await db.auth.signUp(
       email: email.trim(),
       password: password,
-      // phone rides along in the metadata too: the project's trigger reads it from
-      // there to create the contact row, before any session exists
+      // the number rides along in the metadata too: the project's trigger reads it
+      // from there to create the contact row, before any session exists
       data: {'full_name': fullName.trim(), 'role': role, 'phone': phone.trim()},
     );
     final user = res.user;

@@ -94,7 +94,6 @@ class S {
   static const to = 'إلى';
   static const egp = 'ج.م';
   static const language = 'العربية';
-  static const demoNote = 'نسخة تجريبية متصلة بقاعدة البيانات الحقيقية';
 }
 
 class AppColors {

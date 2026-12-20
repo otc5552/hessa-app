@@ -104,8 +104,6 @@ class ProfileScreen extends ConsumerWidget {
                   'المعلم بيشتري رصيد المنصة (٤٠ جنيه لكل مجموعة) من محفظة المنصة.',
                   style: TextStyle(fontSize: 13, color: AppColors.muted, height: 1.6),
                 ),
-                const SizedBox(height: 8),
-                Text(S.demoNote, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
               ],
             ),
           ),

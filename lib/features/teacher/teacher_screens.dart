@@ -644,6 +644,7 @@ class CreateGroupScreen extends ConsumerStatefulWidget {
 
 class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
   final _title = TextEditingController();
+  final _price = TextEditingController(text: '120');
   final _desc = TextEditingController();
   String? _subjectId;
   String? _stageId;
@@ -657,6 +658,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
   void dispose() {
     _title.dispose();
     _desc.dispose();
+    _price.dispose();
     super.dispose();
   }
 
@@ -747,6 +749,16 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
             ),
           ),
           const SizedBox(height: 12),
+          TextField(
+            controller: _price,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'سعر الدرس للطالب',
+              suffixText: S.egp,
+              helperText: 'من 100 إلى 150 ج.م — إنت اللي بتحدد السعر، والمنصة بترفض أي رقم برّه المدى.',
+            ),
+          ),
+          const SizedBox(height: 12),
           InkWell(
             onTap: () async {
               final date = await showDatePicker(
@@ -785,8 +797,13 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
             onPressed: _busy
                 ? null
                 : () async {
+                    final price = int.tryParse(_price.text.trim());
                     if (_title.text.trim().isEmpty || _subjectId == null || _stageId == null || _gradeId == null) {
                       setState(() => _error = 'املأ اسم المجموعة والمادة والمرحلة والصف.');
+                      return;
+                    }
+                    if (price == null || price < 100 || price > 150) {
+                      setState(() => _error = 'سعر الدرس لازم يكون من 100 لـ 150 ج.م.');
                       return;
                     }
                     setState(() {
@@ -802,6 +819,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
                             gradeId: _gradeId!,
                             startsAt: _when,
                             durationMinutes: _duration,
+                            priceEgp: price,
                           );
                       ref.invalidate(myGroupsProvider);
                       ref.invalidate(creditAccountProvider);
@@ -824,7 +842,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
           ),
           const SizedBox(height: 10),
           const Text(
-            'النشر يستهلك ٤٠ ${S.egp} من رصيدك ولا يُرد عند الإلغاء. السعر الرسمي للمرحلة بيتحدد من المنصة.',
+            'السعر اللي بتحدده لكل طالب، من 100 لـ 150 ${S.egp}. النشر يستهلك ٤٠ ${S.egp} من رصيدك ولا يُرد عند الإلغاء.',
             style: TextStyle(fontSize: 12, color: AppColors.muted),
           ),
         ],
