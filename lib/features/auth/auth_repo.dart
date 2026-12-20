@@ -21,7 +21,10 @@ class AuthRepo {
 
   String? get userId => db.auth.currentUser?.id;
 
-  Future<void> signUp({
+  /// Creates the account. Returns true when the person is signed in, false when
+  /// the project asks them to confirm the email first — a normal outcome, not a
+  /// failure, so the screen can say so instead of showing an error.
+  Future<bool> signUp({
     required String role,
     required String fullName,
     required String phone,
@@ -31,15 +34,15 @@ class AuthRepo {
     final res = await db.auth.signUp(
       email: email.trim(),
       password: password,
-      data: {'full_name': fullName.trim(), 'role': role},
+      // phone rides along in the metadata too: the project's trigger reads it from
+      // there to create the contact row, before any session exists
+      data: {'full_name': fullName.trim(), 'role': role, 'phone': phone.trim()},
     );
     final user = res.user;
     if (user == null) {
       throw const AuthException('تعذّر إنشاء الحساب. جرّب تسجيل الدخول.');
     }
-    if (db.auth.currentSession == null) {
-      throw const AuthException('الحساب اتعمل لكن مفيش جلسة. فعّل تأكيد البريد أو سجّل الدخول.');
-    }
+    if (db.auth.currentSession == null) return false;
     await db.from('profiles').upsert({
       'id': user.id,
       'role': role,
@@ -56,6 +59,7 @@ class AuthRepo {
     } else {
       await db.from('student_profiles').upsert({'user_id': user.id});
     }
+    return true;
   }
 
   Future<void> signIn(String email, String password) async {

@@ -146,6 +146,8 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   final _password = TextEditingController();
   bool _busy = false;
   String? _error;
+  /// The account was created and the project wants the email confirmed first.
+  bool _needsConfirmation = false;
 
   @override
   void dispose() {
@@ -163,7 +165,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
       _error = null;
     });
     try {
-      await ref.read(authRepoProvider).signUp(
+      final signedIn = await ref.read(authRepoProvider).signUp(
             role: widget.role,
             fullName: _name.text,
             phone: _phone.text,
@@ -171,7 +173,11 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
             password: _password.text,
           );
       if (!mounted) return;
-      context.go('/start');
+      if (signedIn) {
+        context.go('/start');
+      } else {
+        setState(() => _needsConfirmation = true);
+      }
     } catch (e) {
       setState(() => _error = friendlyError(e));
     } finally {
@@ -182,6 +188,39 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   @override
   Widget build(BuildContext context) {
     final isTeacher = widget.role == 'teacher';
+    if (_needsConfirmation) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('تأكيد البريد')),
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Icon(Icons.mark_email_unread_outlined, size: 56, color: AppColors.muted),
+                const SizedBox(height: 18),
+                const Text(
+                  'الحساب اتعمل.',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'بعتنالك رسالة تأكيد على ${_email.text.trim()}. افتح اللينك اللي فيها، وبعدها سجّل الدخول.',
+                  style: const TextStyle(color: AppColors.muted, height: 1.6),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 26),
+                FilledButton(
+                  onPressed: () => context.go('/login'),
+                  child: const Text('رجوع لتسجيل الدخول'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: Text(isTeacher ? 'حساب معلم جديد' : 'حساب طالب جديد')),
       body: SafeArea(
