@@ -6,7 +6,7 @@ void main() {
     final e = Exception(
         'PostgrestException(message: new row for relation "lesson_groups" violates check '
         'constraint "lesson_groups_price_range", code: 23514, details: Failing row contains ...)');
-    expect(friendlyError(e), 'السعر لازم يكون بين 50 و1000 جنيه.');
+    expect(friendlyError(e), 'السعر لازم يكون بين 50 و1500 جنيه.');
   });
 
   test('any other check constraint gets a plain sentence', () {

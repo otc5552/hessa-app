@@ -730,6 +730,8 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
     final minSeatsDefault = settingInt('group_seats_min_default', 4);
     final maxSeats = settingInt('group_seats_max', 10);
     final minSeats = _foundationStage ? minSeatsFoundation : minSeatsDefault;
+    final minPrice = settingInt('lesson_price_min_egp', 50);
+    final maxPrice = settingInt('lesson_price_max_egp', 1500);
     final available = (credit?['available_balance'] ?? 0) as num;
 
     return Scaffold(
@@ -820,10 +822,10 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
           TextField(
             controller: _price,
             keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'سعر الدرس للطالب',
               suffixText: S.egp,
-              helperText: 'من 50 إلى 1000 ج.م — إنت اللي بتحدد السعر، والمنصة بترفض أي رقم برّه المدى.',
+              helperText: 'من $minPrice إلى $maxPrice ج.م — إنت اللي بتحدد السعر، والمنصة بترفض أي رقم برّه المدى.',
             ),
           ),
           const SizedBox(height: 12),
@@ -881,8 +883,8 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
                       setState(() => _error = 'املأ اسم المجموعة والمادة والمرحلة والصف.');
                       return;
                     }
-                    if (price == null || price < 50 || price > 1000) {
-                      setState(() => _error = 'سعر الدرس لازم يكون من 50 لـ 1000 ج.م.');
+                    if (price == null || price < minPrice || price > maxPrice) {
+                      setState(() => _error = 'سعر الدرس لازم يكون من $minPrice لـ $maxPrice ج.م.');
                       return;
                     }
                     final seats = int.tryParse(_seats.text.trim());
@@ -926,9 +928,9 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
                 : const Text(S.publish),
           ),
           const SizedBox(height: 10),
-          const Text(
-            'السعر اللي بتحدده لكل طالب، من 50 لـ 1000 ${S.egp}. النشر يستهلك ٤٠ ${S.egp} من رصيدك ولا يُرد عند الإلغاء.',
-            style: TextStyle(fontSize: 12, color: AppColors.muted),
+          Text(
+            'السعر اللي بتحدده لكل طالب، من $minPrice لـ $maxPrice ${S.egp}. النشر يستهلك ٤٠ ${S.egp} من رصيدك ولا يُرد عند الإلغاء.',
+            style: const TextStyle(fontSize: 12, color: AppColors.muted),
           ),
         ],
       ),

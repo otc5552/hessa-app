@@ -213,7 +213,7 @@ String friendlyError(Object e) {
   // message. The app has to say what they mean instead of showing the code.
   if (raw.contains('23514') || raw.contains('violates check constraint')) {
     if (raw.contains('lesson_groups_price_range')) {
-      return 'السعر لازم يكون بين 50 و1000 جنيه.';
+      return 'السعر لازم يكون بين 50 و1500 جنيه.';
     }
     if (raw.contains('teacher_topups_receipt_sha_format')) {
       return 'صورة الإيصال مش مقروءة، ارفعها تاني.';
