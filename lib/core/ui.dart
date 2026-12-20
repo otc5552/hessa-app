@@ -206,6 +206,22 @@ String friendlyError(Object e) {
   if (raw.contains('topup_below_minimum')) return 'الحد الأدنى للشحن ٤٠ جنيه.';
   if (raw.contains('reason_required')) return 'اكتب السبب أولًا.';
   if (raw.contains('Invalid login credentials')) return 'البريد أو كلمة المرور غير صحيحة.';
+  // Postgres check constraints arrive as 23514 with the constraint name in the
+  // message. The app has to say what they mean instead of showing the code.
+  if (raw.contains('23514') || raw.contains('violates check constraint')) {
+    if (raw.contains('lesson_groups_price_range')) {
+      return 'السعر لازم يكون بين 100 و150 جنيه.';
+    }
+    if (raw.contains('teacher_topups_receipt_sha_format')) {
+      return 'صورة الإيصال مش مقروءة، ارفعها تاني.';
+    }
+    return 'البيانات مش مطابقة لقواعد المنصة. راجع الحقول وجرّب تاني.';
+  }
+  if (raw.contains('23505')) return 'البيانات دي مسجّلة قبل كده.';
+  if (raw.contains('23503')) return 'مش ممكن العملية لأن في بيانات مرتبطة بيها.';
+  if (raw.contains('23502')) return 'في حقل مطلوب فاضي.';
+  if (raw.contains('22P02')) return 'قيمة غير صحيحة في أحد الحقول.';
+  if (raw.contains('42501')) return 'مالكش صلاحية للعملية دي.';
   if (raw.contains('User already registered')) return 'البريد مسجّل بالفعل، سجّل الدخول.';
   if (raw.contains('SocketException') || raw.contains('Failed host lookup')) {
     return 'مش قادر أوصل للسيرفر. اتأكد من الاتصال.';
