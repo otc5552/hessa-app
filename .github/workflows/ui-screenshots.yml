@@ -2,7 +2,10 @@ name: UI screenshots (emulator)
 
 # Drives the real app on an Android emulator through integration_test and saves
 # screenshots as an artifact. Needs SUPABASE_URL / SUPABASE_ANON_KEY secrets and
-# a backend with seed data; skipped when they are not configured.
+# a backend with seed data; the emulator steps are skipped when they are not
+# configured. (A job-level `if` cannot read `secrets` — GitHub only allows the
+# github, needs, vars and inputs contexts there — so the values arrive as job
+# env and the steps that need them test `env.SUPABASE_URL`.)
 on:
   workflow_dispatch:
   push:
@@ -12,7 +15,9 @@ jobs:
   ui:
     name: Emulator run
     runs-on: ubuntu-latest
-    if: ${{ secrets.SUPABASE_URL != '' }}
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
     steps:
       - uses: actions/checkout@v4
 
@@ -29,6 +34,7 @@ jobs:
       - run: flutter pub get
 
       - name: Enable KVM
+        if: env.SUPABASE_URL != ''
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
             | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -36,6 +42,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Run the app on the emulator and capture screenshots
+        if: env.SUPABASE_URL != ''
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 33
@@ -47,8 +54,8 @@ jobs:
             flutter drive \
               --driver=test_driver/integration_test.dart \
               --target=integration_test/app_test.dart \
-              --dart-define=SUPABASE_URL="${{ secrets.SUPABASE_URL }}" \
-              --dart-define=SUPABASE_ANON_KEY="${{ secrets.SUPABASE_ANON_KEY }}" \
+              --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+              --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
               -d emulator-5554
 
       - name: Upload screenshots
