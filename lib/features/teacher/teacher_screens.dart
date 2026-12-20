@@ -718,6 +718,18 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
     final stages = ref.watch(stagesProvider);
     final grades = ref.watch(gradesProvider(_stageId));
     final credit = ref.watch(creditAccountProvider).valueOrNull;
+    // the seat band is a platform setting, per stage; the form only displays it
+    final settings = ref.watch(settingsProvider).valueOrNull ?? const {};
+    int settingInt(String key, int fallback) {
+      final v = settings[key];
+      if (v is num) return v.toInt();
+      if (v is String) return int.tryParse(v) ?? fallback;
+      return fallback;
+    }
+    final minSeatsFoundation = settingInt('group_seats_min_foundation', 3);
+    final minSeatsDefault = settingInt('group_seats_min_default', 4);
+    final maxSeats = settingInt('group_seats_max', 10);
+    final minSeats = _foundationStage ? minSeatsFoundation : minSeatsDefault;
     final available = (credit?['available_balance'] ?? 0) as num;
 
     return Scaffold(
@@ -784,9 +796,9 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
                 // التأسيس allows 3 seats; every other stage starts at 4
                 final picked = rows.firstWhere((s) => s['id'] == v, orElse: () => const {});
                 _foundationStage = '${picked['code'] ?? ''}' == 'foundation';
-                final min = _foundationStage ? 3 : 4;
+                final min = _foundationStage ? minSeatsFoundation : minSeatsDefault;
                 final current = int.tryParse(_seats.text.trim()) ?? min;
-                if (current < min || current > 10) _seats.text = '$min';
+                if (current < min || current > maxSeats) _seats.text = '$min';
               }),
             ),
           ),
@@ -821,8 +833,8 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
             decoration: InputDecoration(
               labelText: 'عدد المقاعد',
               helperText: _foundationStage
-                  ? 'التأسيس: من 3 إلى 10 مقاعد.'
-                  : 'من 4 إلى 10 مقاعد. الحصة بتفتح حتى لو مكتملتش.',
+                  ? 'التأسيس: من $minSeatsFoundation إلى $maxSeats مقاعد. الحصة بتفتح حتى لو مكتملتش.'
+                  : 'من $minSeatsDefault إلى $maxSeats مقاعد. الحصة بتفتح حتى لو مكتملتش.',
             ),
           ),
           const SizedBox(height: 12),
@@ -874,9 +886,8 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
                       return;
                     }
                     final seats = int.tryParse(_seats.text.trim());
-                    final minSeats = _foundationStage ? 3 : 4;
-                    if (seats == null || seats < minSeats || seats > 10) {
-                      setState(() => _error = 'عدد المقاعد من $minSeats لـ 10.');
+                    if (seats == null || seats < minSeats || seats > maxSeats) {
+                      setState(() => _error = 'عدد المقاعد من $minSeats لـ $maxSeats.');
                       return;
                     }
                     setState(() {
