@@ -50,13 +50,10 @@ jobs:
           arch: x86_64
           profile: pixel_5
           disable-animations: true
-          script: |
-            flutter drive \
-              --driver=test_driver/integration_test.dart \
-              --target=integration_test/app_test.dart \
-              --dart-define=SUPABASE_URL="$SUPABASE_URL" \
-              --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
-              -d emulator-5554
+          # one line on purpose: the runner hands this to sh as a script, and the
+          # backslash continuations arrived as a literal "\", so flutter drive was
+          # told its target was "\" (run 50663814966)
+          script: flutter drive --driver=test_driver/integration_test.dart --target=integration_test/app_test.dart --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" -d emulator-5554
 
       - name: Upload screenshots
         if: always()
