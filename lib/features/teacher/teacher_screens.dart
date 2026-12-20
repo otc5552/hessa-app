@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/providers.dart';
 import '../../core/strings.dart';
 import '../../core/ui.dart';
+import '../inbox/inbox_screens.dart';
 import '../auth/auth_repo.dart';
 import 'teacher_repo.dart';
 
@@ -43,6 +44,11 @@ class TeacherHomeScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text(S.appName),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.chat_bubble_outline),
+            onPressed: () => context.push('/chats'),
+          ),
+          const NotificationBell(),
           IconButton(
             icon: const Icon(Icons.person_outline),
             onPressed: () => context.push('/profile'),
@@ -158,6 +164,8 @@ class TeacherHomeScreen extends ConsumerWidget {
                 );
               },
             ),
+            const SizedBox(height: 14),
+            const _TeacherReviewsCard(),
             const SizedBox(height: 18),
             Row(
               children: [
@@ -821,6 +829,85 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+
+final myReviewsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
+  ref.watch(authStateProvider);
+  final db = ref.watch(supabaseProvider);
+  final rows = await db
+      .from('reviews')
+      .select('id, rating, comment, created_at, visibility')
+      .eq('teacher_id', db.auth.currentUser!.id)
+      .order('created_at', ascending: false)
+      .limit(20);
+  return List<Map<String, dynamic>>.from(rows);
+});
+
+/// What students said. Empty until a lesson is completed and rated, and the
+/// card says so rather than hiding.
+class _TeacherReviewsCard extends ConsumerWidget {
+  const _TeacherReviewsCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final reviews = ref.watch(myReviewsProvider);
+    return reviews.when(
+      loading: () => const SizedBox.shrink(),
+      error: (_, __) => const SizedBox.shrink(),
+      data: (rows) {
+        final visible = rows.where((r) => r['visibility'] == 'published').toList();
+        final avg = visible.isEmpty
+            ? 0.0
+            : visible.fold<num>(0, (a, r) => a + (r['rating'] as num)) / visible.length;
+        return AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Text('تقييمات الطلاب', style: TextStyle(fontWeight: FontWeight.w700)),
+                  const Spacer(),
+                  if (visible.isNotEmpty) ...[
+                    const Icon(Icons.star, size: 16, color: Color(0xFFE0A200)),
+                    const SizedBox(width: 4),
+                    Text('${avg.toStringAsFixed(1)} (${visible.length})',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (visible.isEmpty)
+                const Text('لسه مفيش تقييمات. التقييم بيتفتح للطالب بعد ما الحصة تخلص.',
+                    style: TextStyle(fontSize: 12, color: AppColors.muted))
+              else
+                for (final r in visible.take(3))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            for (var i = 1; i <= 5; i++)
+                              Icon(i <= (r['rating'] as num).toInt() ? Icons.star : Icons.star_border,
+                                  size: 14, color: const Color(0xFFE0A200)),
+                            const SizedBox(width: 6),
+                            Text(fmtDate(parseTs(r['created_at'])!),
+                                style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                          ],
+                        ),
+                        if ((r['comment'] as String?)?.isNotEmpty == true)
+                          Text(r['comment'] as String, style: const TextStyle(fontSize: 13)),
+                      ],
+                    ),
+                  ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

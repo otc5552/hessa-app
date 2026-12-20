@@ -4,12 +4,28 @@ import 'package:intl/intl.dart';
 import 'strings.dart';
 
 final _money = NumberFormat('#,##0', 'en');
-final _dateTime = DateFormat('EEEE d MMM • h:mm a', 'ar');
+final _dateTime = DateFormat('EEEE d MMM', 'ar');
 final _date = DateFormat('d MMM yyyy', 'ar');
 
+/// One convention across the whole app: Western digits and a 12-hour clock,
+/// so a price, a date and a timestamp never mix numeral systems.
+final _arabicIndic = RegExp('[\u0660-\u0669]');
+
+String _latin(String s) => s.replaceAllMapped(
+    _arabicIndic, (m) => '${m[0]!.codeUnitAt(0) - 0x0660}');
+
 String egp(num? v) => '${_money.format(v ?? 0)} ${S.egp}';
-String fmtDateTime(DateTime d) => _dateTime.format(d.toLocal());
-String fmtDate(DateTime d) => _date.format(d.toLocal());
+String fmtInt(num? v) => _money.format(v ?? 0);
+
+String fmtTime(DateTime d) {
+  final l = d.toLocal();
+  final h = l.hour % 12 == 0 ? 12 : l.hour % 12;
+  final m = l.minute.toString().padLeft(2, '0');
+  return '$h:$m ${l.hour < 12 ? 'ص' : 'م'}';
+}
+
+String fmtDateTime(DateTime d) => '${_latin(_dateTime.format(d.toLocal()))} • ${fmtTime(d)}';
+String fmtDate(DateTime d) => _latin(_date.format(d.toLocal()));
 
 DateTime? parseTs(Object? v) => v == null ? null : DateTime.parse(v as String).toLocal();
 
@@ -46,7 +62,10 @@ ChipTone toneForStatus(String? s) => switch (s) {
       'approved' || 'active' || 'confirmed' || 'published' || 'full' => ChipTone.success,
       'pending' || 'submitted' || 'under_review' || 'draft' || 'filling' || 'pending_review' =>
         ChipTone.warn,
-      'rejected' || 'suspended' || 'cancelled' => ChipTone.danger,
+      'rejected' || 'suspended' || 'cancelled' || 'closed' => ChipTone.danger,
+      'open' => ChipTone.info,
+      'pending' => ChipTone.warn,
+      'resolved' => ChipTone.success,
       _ => ChipTone.neutral,
     };
 
@@ -65,6 +84,10 @@ String statusLabel(String? s) => switch (s) {
       'published' => 'منشورة',
       'filling' => 'بتتملي',
       'full' => S.full,
+      'open' => 'مفتوح',
+      'pending' => 'قيد المعالجة',
+      'resolved' => 'تم الحل',
+      'closed' => 'مقفول',
       'in_progress' => 'جارية',
       'suspended' => 'موقوف',
       _ => s ?? '—',

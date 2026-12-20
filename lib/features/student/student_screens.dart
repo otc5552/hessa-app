@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/providers.dart';
 import '../../core/strings.dart';
 import '../../core/ui.dart';
+import '../inbox/inbox_screens.dart';
 import '../auth/auth_repo.dart';
 import 'student_repo.dart';
 
@@ -25,6 +26,17 @@ final myBookingsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) asyn
   return ref.watch(studentRepoProvider).myBookings();
 });
 
+/// booking_id -> the review the student already wrote.
+final myReviewsProvider = FutureProvider<Map<String, Map<String, dynamic>>>((ref) async {
+  ref.watch(authStateProvider);
+  final db = ref.watch(supabaseProvider);
+  final rows = await db
+      .from('reviews')
+      .select('id, booking_id, rating, comment, created_at')
+      .eq('student_id', db.auth.currentUser!.id);
+  return {for (final r in (rows as List)) r['booking_id'] as String: Map<String, dynamic>.from(r)};
+});
+
 class StudentHomeScreen extends ConsumerStatefulWidget {
   const StudentHomeScreen({super.key});
 
@@ -34,6 +46,26 @@ class StudentHomeScreen extends ConsumerStatefulWidget {
 
 class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
   int _tab = 0;
+  final _search = TextEditingController();
+  String _query = '';
+  Future<List<Map<String, dynamic>>>? _results;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _runSearch(String q) {
+    setState(() {
+      _query = q.trim();
+      _results = _query.length < 2
+          ? null
+          : (_tab == 0
+              ? ref.read(studentRepoProvider).searchGroups(_query)
+              : ref.read(studentRepoProvider).searchTeachers(_query));
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +78,9 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
       appBar: AppBar(
         title: const Text(S.appName),
         actions: [
+          IconButton(icon: const Icon(Icons.chat_bubble_outline), onPressed: () => context.push('/chats')),
           IconButton(icon: const Icon(Icons.event_note_outlined), onPressed: () => context.push('/bookings')),
+          const NotificationBell(),
           IconButton(icon: const Icon(Icons.person_outline), onPressed: () => context.push('/profile')),
         ],
       ),
@@ -75,16 +109,58 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
                   },
                   orElse: () => const SizedBox.shrink(),
                 ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _search,
+              textInputAction: TextInputAction.search,
+              onSubmitted: _runSearch,
+              onChanged: (v) {
+                if (v.trim().isEmpty) _runSearch('');
+              },
+              decoration: InputDecoration(
+                hintText: 'ابحث عن مجموعة أو معلم',
+                prefixIcon: const Icon(Icons.search, size: 20),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () {
+                          _search.clear();
+                          _runSearch('');
+                        },
+                      ),
+              ),
+            ),
+            const SizedBox(height: 14),
             Row(
               children: [
-                _Seg(label: S.browse, selected: _tab == 0, onTap: () => setState(() => _tab = 0)),
+                _Seg(label: S.browse, selected: _tab == 0, onTap: () => setState(() { _tab = 0; if (_query.isNotEmpty) _runSearch(_query); })),
                 const SizedBox(width: 8),
-                _Seg(label: S.teachers, selected: _tab == 1, onTap: () => setState(() => _tab = 1)),
+                _Seg(label: S.teachers, selected: _tab == 1, onTap: () => setState(() { _tab = 1; if (_query.isNotEmpty) _runSearch(_query); })),
               ],
             ),
             const SizedBox(height: 14),
-            if (_tab == 0)
+            if (_results != null)
+              FutureBuilder<List<Map<String, dynamic>>>(
+                future: _results,
+                builder: (context, snap) {
+                  if (!snap.hasData) {
+                    return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
+                  }
+                  if (snap.hasError) return ErrorView(message: friendlyError(snap.error!));
+                  final rows = snap.data!;
+                  if (rows.isEmpty) {
+                    return const EmptyState(message: 'مفيش نتائج للبحث ده.', icon: Icons.search_off);
+                  }
+                  return Column(
+                    children: [
+                      for (final r in rows)
+                        _tab == 0 ? _GroupCard(group: r) : _TeacherCard(teacher: r),
+                    ],
+                  );
+                },
+              )
+            else if (_tab == 0)
               groups.when(
                 loading: () => const Padding(
                   padding: EdgeInsets.all(24),
@@ -531,6 +607,7 @@ class MyBookingsScreen extends ConsumerWidget {
                                     style: const TextStyle(fontSize: 11, color: AppColors.muted)),
                               ],
                             ),
+                            _ReviewRow(booking: b),
                           ],
                         ),
                       ),
@@ -539,5 +616,127 @@ class MyBookingsScreen extends ConsumerWidget {
         ),
       ),
     );
+  }
+}
+
+/// The review row on a booking: stars already given, or a "rate the teacher"
+/// action once the lesson is done. The RPC refuses anything but a completed
+/// booking the student holds, so the button is a shortcut, not the rule.
+class _ReviewRow extends ConsumerWidget {
+  const _ReviewRow({required this.booking});
+  final Map<String, dynamic> booking;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mine = ref.watch(myReviewsProvider).valueOrNull ?? const {};
+    final review = mine[booking['id'] as String];
+    final status = (booking['lesson_groups'] as Map?)?['status'] as String?;
+    final canRate = review == null && status == 'completed';
+
+    if (review == null && !canRate) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        children: [
+          if (review != null) ...[
+            for (var i = 1; i <= 5; i++)
+              Icon(i <= (review['rating'] as num).toInt() ? Icons.star : Icons.star_border,
+                  size: 16, color: const Color(0xFFE0A200)),
+            const SizedBox(width: 6),
+            const Text('تقييمك للمعلم', style: TextStyle(fontSize: 11, color: AppColors.muted)),
+          ] else
+            TextButton.icon(
+              style: TextButton.styleFrom(padding: EdgeInsets.zero, visualDensity: VisualDensity.compact),
+              onPressed: () => _openReviewSheet(context, ref),
+              icon: const Icon(Icons.star_border, size: 18),
+              label: const Text('قيّم المعلم'),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openReviewSheet(BuildContext context, WidgetRef ref) async {
+    var rating = 5;
+    final comment = TextEditingController();
+    String? error;
+    var busy = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('قيّم المعلم', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text((booking['lesson_groups'] as Map?)?['title'] as String? ?? '',
+                  style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 1; i <= 5; i++)
+                    IconButton(
+                      onPressed: () => setSheet(() => rating = i),
+                      icon: Icon(i <= rating ? Icons.star : Icons.star_border,
+                          size: 30, color: const Color(0xFFE0A200)),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: comment,
+                maxLines: 3,
+                decoration: const InputDecoration(labelText: 'تعليق (اختياري)'),
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 10),
+                Text(error!, style: const TextStyle(color: AppColors.danger, fontSize: 12)),
+              ],
+              const SizedBox(height: 14),
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        setSheet(() {
+                          busy = true;
+                          error = null;
+                        });
+                        try {
+                          await ref.read(supabaseProvider).rpc('submit_review', params: {
+                            'p_booking_id': booking['id'],
+                            'p_rating': rating,
+                            'p_comment': comment.text.trim().isEmpty ? null : comment.text.trim(),
+                          });
+                          ref.invalidate(myReviewsProvider);
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context)
+                                .showSnackBar(const SnackBar(content: Text('شكرًا، تم حفظ تقييمك.')));
+                          }
+                        } catch (e) {
+                          setSheet(() {
+                            busy = false;
+                            error = friendlyError(e);
+                          });
+                        }
+                      },
+                child: busy
+                    ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Text('إرسال التقييم'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    comment.dispose();
   }
 }

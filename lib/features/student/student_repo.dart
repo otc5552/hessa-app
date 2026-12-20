@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/arabic.dart';
+
 class StudentRepo {
   StudentRepo(this.db);
   final SupabaseClient db;
@@ -27,7 +29,7 @@ class StudentRepo {
         .from('lesson_groups')
         .select('id, title, description, status, starts_at, ends_at, duration_minutes, student_price_egp, '
             'max_students, booked_seats, teacher_id, subjects(name_ar), educational_stages(name_ar), '
-            'grades(name_ar), teacher_profiles(profiles(full_name))')
+            'grades(name_ar), teacher_profiles(profiles!teacher_profiles_user_id_fkey(full_name))')
         .eq('id', id)
         .limit(1);
     return rows.isEmpty ? null : Map<String, dynamic>.from(rows.first);
@@ -49,7 +51,7 @@ class StudentRepo {
         .from('group_bookings')
         .select('id, booking_number, seat_status, price_egp, confirmed_at, created_at, group_id, '
             'lesson_groups(title, starts_at, ends_at, status, student_price_egp, '
-            'subjects(name_ar), educational_stages(name_ar), teacher_profiles(profiles(full_name)))')
+            'subjects(name_ar), educational_stages(name_ar), teacher_profiles(profiles!teacher_profiles_user_id_fkey(full_name)))')
         .eq('student_id', _uid)
         .order('created_at', ascending: false);
     return List<Map<String, dynamic>>.from(rows);
@@ -64,6 +66,18 @@ class StudentRepo {
         .eq('group_id', groupId)
         .limit(1);
     return rows.isEmpty ? null : Map<String, dynamic>.from(rows.first);
+  }
+
+  /// Arabic-aware search: the database folds letter variants (أ/ا, ى/ي, ة/ه)
+  /// before matching, so a query typed without hamzas still finds the name.
+  Future<List<Map<String, dynamic>>> searchGroups(String query) async {
+    final rows = await db.rpc('search_groups', params: {'p_query': normalizeArabic(query)});
+    return List<Map<String, dynamic>>.from(rows as List);
+  }
+
+  Future<List<Map<String, dynamic>>> searchTeachers(String query) async {
+    final rows = await db.rpc('search_teachers', params: {'p_query': normalizeArabic(query)});
+    return List<Map<String, dynamic>>.from(rows as List);
   }
 
   Future<Map<String, dynamic>> bookSeat(String groupId) async {

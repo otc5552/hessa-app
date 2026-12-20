@@ -65,6 +65,34 @@ class ProfileScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           AppCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.notifications_none),
+                  title: const Text('الإشعارات'),
+                  trailing: const Icon(Icons.chevron_left, size: 18),
+                  onTap: () => context.push('/notifications'),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.chat_bubble_outline),
+                  title: const Text('المحادثات'),
+                  trailing: const Icon(Icons.chevron_left, size: 18),
+                  onTap: () => context.push('/chats'),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.support_agent),
+                  title: const Text('المساعدة والدعم'),
+                  trailing: const Icon(Icons.chevron_left, size: 18),
+                  onTap: () => context.push('/support'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../features/auth/auth_screens.dart';
+import '../features/call/call_screen.dart';
+import '../features/inbox/inbox_screens.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/student/student_screens.dart';
 import '../features/teacher/teacher_screens.dart';
@@ -57,6 +59,17 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/topup', builder: (_, __) => const TopUpScreen()),
       GoRoute(path: '/create-group', builder: (_, __) => const CreateGroupScreen()),
       GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
+      GoRoute(path: '/notifications', builder: (_, __) => const NotificationsScreen()),
+      GoRoute(path: '/chats', builder: (_, __) => const ConversationsScreen()),
+      GoRoute(
+        path: '/chat/:conversationId',
+        builder: (_, state) => ChatScreen(conversationId: state.pathParameters['conversationId']!),
+      ),
+      GoRoute(path: '/support', builder: (_, __) => const SupportScreen()),
+      GoRoute(
+        path: '/call/:sessionId',
+        builder: (_, state) => CallScreen(sessionId: state.pathParameters['sessionId']!),
+      ),
     ],
   );
 });
