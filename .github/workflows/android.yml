@@ -108,3 +108,23 @@ jobs:
             --clobber
           gh release view apk-latest --json assets \
             --jq '.assets[] | "\(.name) \(.size) bytes"'
+
+      # The rolling tag always carries the newest APK; the versioned tag keeps
+      # the exact bytes of this run so an older build can be fetched later.
+      - name: Publish the versioned release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${APP_VERSION}"
+          gh release view "$TAG" >/dev/null 2>&1 \
+            || gh release create "$TAG" \
+                 --title "Hessa APK $APP_VERSION" \
+                 --notes-file .github/release-notes.md \
+                 --target "$GITHUB_SHA"
+          gh release upload "$TAG" \
+            build/app/outputs/flutter-apk/app-debug.apk \
+            build/app/outputs/flutter-apk/apk.sha256 \
+            build/app/outputs/flutter-apk/version.txt \
+            --clobber
+          gh release view "$TAG" --json tagName,assets \
+            --jq '"\(.tagName): " + ([.assets[].name] | join(", "))'
