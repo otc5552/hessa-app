@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 class S {
   static const appName = 'حِصّة';
   static const documentsNote =
-      'الصور بس اللي بتترفع دلوقتي. لو عندك PDF، صوّر الورقة أو ابعت نسخة للدعم.';
+      'الصور بتتختار من الجهاز، وفيديو التعريف بيتسجل من الكاميرا أو بيتختار من الجهاز. لو عندك ورقة PDF، صوّرها.';
   static const tagline = 'مجموعات دراسية صغيرة مع معلمين موثوقين';
 
   static const roleStudent = 'طالب';

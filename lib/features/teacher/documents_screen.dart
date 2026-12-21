@@ -8,12 +8,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/providers.dart';
 import '../../core/strings.dart';
 import '../../core/ui.dart';
+import 'video_duration.dart';
 
 const docKinds = <String, String>{
   'national_id_front': 'بطاقة الرقم القومي — الوجه الأمامي',
   'national_id_back': 'بطاقة الرقم القومي — الوجه الخلفي',
   'qualification': 'إثبات المؤهل',
   'cv': 'السيرة الذاتية',
+  'intro_video': 'فيديو تعريف — بتشرح فيه بأسلوبك',
 };
 
 const docBucket = 'teacher-documents';
@@ -23,7 +25,7 @@ final myDocumentsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) asy
   final db = ref.watch(supabaseProvider);
   final rows = await db
       .from('teacher_documents')
-      .select('document_type, storage_path, status, national_id_expiry, rejection_reason')
+      .select('document_type, storage_path, status, national_id_expiry, rejection_reason, duration_seconds, byte_size')
       .eq('teacher_id', db.auth.currentUser!.id);
   return List<Map<String, dynamic>>.from(rows);
 });
@@ -35,8 +37,19 @@ final missingDocumentsProvider = FutureProvider<List<String>>((ref) async {
   return List<String>.from(rows ?? const []);
 });
 
-/// The teacher's side of the approval: the four documents the owner reviews,
-/// uploaded to a private bucket, with the ID expiry the review checks.
+/// The video's limits come from the platform's own settings, so what the app
+/// shows and what the database refuses are the same three numbers.
+final videoLimitsProvider = FutureProvider<Map<String, dynamic>>((ref) async {
+  ref.watch(authStateProvider);
+  final db = ref.watch(supabaseProvider);
+  final rows = await db.rpc('teacher_video_limits');
+  final row = (rows is List && rows.isNotEmpty) ? rows.first : (rows is Map ? rows : null);
+  return Map<String, dynamic>.from(row as Map);
+});
+
+/// The teacher's side of the approval: the five documents the owner reviews,
+/// uploaded to a private bucket, with the ID expiry and the video's length the
+/// review checks.
 class TeacherDocumentsScreen extends ConsumerStatefulWidget {
   const TeacherDocumentsScreen({super.key});
 
@@ -50,6 +63,7 @@ class _TeacherDocumentsScreenState extends ConsumerState<TeacherDocumentsScreen>
   DateTime? _expiry;
 
   Future<void> _pick(String kind) async {
+    if (kind == 'intro_video') return _pickVideo();
     setState(() {
       _busyKind = kind;
       _error = null;
@@ -84,6 +98,100 @@ class _TeacherDocumentsScreenState extends ConsumerState<TeacherDocumentsScreen>
     }
   }
 
+  /// Records a new clip or takes one from the device, then refuses it locally if
+  /// it is longer, shorter or heavier than the platform allows. The length is
+  /// read from the file itself - never guessed.
+  Future<void> _pickVideo() async {
+    final limits = await ref.read(videoLimitsProvider.future);
+    final minSeconds = (limits['min_seconds'] as num).toInt();
+    final maxSeconds = (limits['max_seconds'] as num).toInt();
+    final maxBytes = (limits['max_bytes'] as num).toInt();
+    if (!mounted) return;
+
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.videocam_outlined),
+              title: const Text('سجّل الفيديو دلوقتي'),
+              onTap: () => Navigator.pop(ctx, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.video_library_outlined),
+              title: const Text('اختار فيديو من الجهاز'),
+              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null) return;
+
+    setState(() {
+      _busyKind = 'intro_video';
+      _error = null;
+    });
+    try {
+      final picked = await ImagePicker().pickVideo(
+        source: source,
+        maxDuration: Duration(seconds: maxSeconds),
+      );
+      if (picked == null) return;
+      final bytes = Uint8List.fromList(await picked.readAsBytes());
+      if (bytes.length > maxBytes) {
+        setState(() => _error = 'حجم الفيديو ${_mb(bytes.length)} ميجا، والحد الأقصى ${_mb(maxBytes)} ميجا.');
+        return;
+      }
+      final seconds = await videoDurationSeconds(picked.path);
+      if (seconds == null) {
+        setState(() => _error = canReadVideoDuration
+            ? 'مش قادر أقرأ طول الفيديو، جرّب تسجله من التطبيق تاني.'
+            : 'رفع فيديو التعريف بيتم من تطبيق أندرويد.');
+        return;
+      }
+      if (seconds < minSeconds || seconds > maxSeconds) {
+        setState(() => _error =
+            'طول الفيديو ${_clock(seconds)}، والمسموح من ${_clock(minSeconds)} إلى ${_clock(maxSeconds)}.');
+        return;
+      }
+
+      final db = ref.read(supabaseProvider);
+      final uid = db.auth.currentUser!.id;
+      final ext = picked.name.contains('.') ? picked.name.split('.').last.toLowerCase() : 'mp4';
+      final path = '$uid/intro_video-${DateTime.now().millisecondsSinceEpoch}.$ext';
+      await db.storage.from(docBucket).uploadBinary(
+            path,
+            bytes,
+            fileOptions: FileOptions(
+              cacheControl: '3600',
+              upsert: false,
+              contentType: switch (ext) {
+                'mov' => 'video/quicktime',
+                'webm' => 'video/webm',
+                _ => 'video/mp4',
+              },
+            ),
+          );
+      await db.from('teacher_documents').upsert({
+        'teacher_id': uid,
+        'document_type': 'intro_video',
+        'storage_path': path,
+        'status': 'pending',
+        'duration_seconds': seconds,
+        'byte_size': bytes.length,
+      }, onConflict: 'teacher_id,document_type');
+      ref.invalidate(myDocumentsProvider);
+      ref.invalidate(missingDocumentsProvider);
+    } catch (e) {
+      setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busyKind = null);
+    }
+  }
+
   Future<void> _pickExpiry() async {
     final now = DateTime.now();
     final picked = await showDatePicker(
@@ -99,6 +207,7 @@ class _TeacherDocumentsScreenState extends ConsumerState<TeacherDocumentsScreen>
   Widget build(BuildContext context) {
     final docs = ref.watch(myDocumentsProvider);
     final missing = ref.watch(missingDocumentsProvider);
+    final limits = ref.watch(videoLimitsProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('أوراق الاعتماد')),
@@ -107,7 +216,7 @@ class _TeacherDocumentsScreenState extends ConsumerState<TeacherDocumentsScreen>
         children: [
           const AppCard(
             child: Text(
-              'قبل ما الإدارة تعتمد حسابك، لازم ترفع الأربع أوراق دي. الملفات بتتخزن في مكان خاص، والإدارة بس اللي بتشوفها.',
+              'قبل ما الإدارة تعتمد حسابك، لازم ترفع الخمس أوراق دي: البطاقة وجهين، إثبات المؤهل، السيرة الذاتية، وفيديو قصير بتشرح فيه. الملفات بتتخزن في مكان خاص، والإدارة بس اللي بتشوفها.',
               style: TextStyle(fontSize: 13, color: AppColors.muted, height: 1.6),
             ),
           ),
@@ -151,6 +260,13 @@ class _TeacherDocumentsScreenState extends ConsumerState<TeacherDocumentsScreen>
                           orElse: () => null,
                         ),
                     busy: _busyKind == kind,
+                    note: kind == 'intro_video'
+                        ? limits.maybeWhen(
+                            data: (l) =>
+                                'من ${_clock((l['min_seconds'] as num).toInt())} إلى ${_clock((l['max_seconds'] as num).toInt())} • أقصى حجم ${_mb((l['max_bytes'] as num).toInt())} ميجا',
+                            orElse: () => null,
+                          )
+                        : null,
                     onPick: () => _pick(kind),
                   ),
               ],
@@ -168,6 +284,18 @@ class _TeacherDocumentsScreenState extends ConsumerState<TeacherDocumentsScreen>
   }
 }
 
+String _clock(int seconds) {
+  final m = seconds ~/ 60;
+  final s = seconds % 60;
+  if (m == 0) return '$s ثانية';
+  return s == 0 ? '$m دقيقة' : '$m:${s.toString().padLeft(2, '0')} دقيقة';
+}
+
+String _mb(int bytes) {
+  final mb = bytes / (1024 * 1024);
+  return mb >= 10 ? mb.round().toString() : mb.toStringAsFixed(1);
+}
+
 class _DocTile extends StatelessWidget {
   const _DocTile({
     required this.kind,
@@ -175,6 +303,7 @@ class _DocTile extends StatelessWidget {
     required this.row,
     required this.busy,
     required this.onPick,
+    this.note,
   });
 
   final String kind;
@@ -182,12 +311,15 @@ class _DocTile extends StatelessWidget {
   final Map<String, dynamic>? row;
   final bool busy;
   final VoidCallback onPick;
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
     final status = row?['status'] as String?;
     final uploaded = row != null;
     final rejected = status == 'rejected';
+    final duration = row?['duration_seconds'] as num?;
+    final size = row?['byte_size'] as num?;
     return AppCard(
       child: Row(
         children: [
@@ -201,6 +333,11 @@ class _DocTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                if (note != null)
+                  Text(note!, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+                if (duration != null)
+                  Text('المدة ${_clock(duration.toInt())}${size == null ? '' : ' • ${_mb(size.toInt())} ميجا'}',
+                      style: const TextStyle(fontSize: 11, color: AppColors.muted)),
                 if (rejected)
                   Text('مرفوض: ${row?['rejection_reason'] ?? 'راجع الإدارة'}',
                       style: const TextStyle(fontSize: 11, color: AppColors.danger)),

@@ -179,7 +179,9 @@ class _StudentHomeScreenState extends ConsumerState<StudentHomeScreen> {
                 ),
                 error: (e, _) => ErrorView(message: friendlyError(e), onRetry: () => ref.invalidate(openGroupsProvider)),
                 data: (rows) => rows.isEmpty
-                    ? const EmptyState(message: 'مفيش مجموعات متاحة دلوقتي.', icon: Icons.groups_outlined)
+                    ? const EmptyState(
+                        message: 'مفيش مجموعات متاحة دلوقتي.\nجرّب تدور على معلم، أو ارجع بعدين لما معلمين جدد يفتحوا مجموعات.',
+                        icon: Icons.groups_outlined)
                     : Column(children: [for (final g in rows) _GroupCard(group: g)]),
               )
             else

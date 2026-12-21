@@ -7,11 +7,12 @@ import '../../core/ui.dart';
 
 /// Live lesson screen.
 ///
-/// It does not pretend to work. It asks the server for a room token; if the
-/// token function or LiveKit is not configured it says exactly that, and it
-/// always shows who is allowed in the room. When a token does come back, the
-/// media client (livekit_client) still has to be wired in - that is the next
-/// piece, and the screen says so instead of drawing a fake call.
+/// It does not pretend to work: it asks the server whether the room is ready
+/// and, until the media client is wired in, it says plainly that the call is
+/// not available in this version and points the student at the conversation
+/// instead of drawing a fake call.
+const kCallUnavailable = 'المكالمة المرئية مش متاحة دلوقتي.';
+
 class CallScreen extends ConsumerStatefulWidget {
   const CallScreen({super.key, required this.sessionId});
   final String sessionId;
@@ -48,18 +49,12 @@ class _CallScreenState extends ConsumerState<CallScreen> {
         final res = await db.functions.invoke('livekit-token', body: {'session_id': widget.sessionId});
         if (res.status == 200) {
           token = Map<String, dynamic>.from(res.data as Map);
-        } else if (res.status == 404) {
-          tokenError = 'دالة التذاكر (livekit-token) مش منشورة على السيرفر بعد.';
-        } else if (res.status == 501) {
-          tokenError = 'دالة التذاكر موجودة، بس مفاتيح LiveKit مش متظبطة على السيرفر.';
         } else {
-          tokenError = 'دالة التذاكر ردت بحالة ${res.status}.';
+          tokenError = kCallUnavailable;
         }
       } catch (e) {
         final msg = e.toString();
-        tokenError = msg.contains('404')
-            ? 'دالة التذاكر (livekit-token) مش منشورة على السيرفر بعد.'
-            : friendlyError(e);
+        tokenError = msg.contains('404') ? kCallUnavailable : friendlyError(e);
       }
 
       setState(() {
@@ -91,67 +86,38 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                         const Row(children: [
                           Icon(Icons.meeting_room_outlined, color: AppColors.primary),
                           SizedBox(width: 8),
-                          Text('الغرفة', style: TextStyle(fontWeight: FontWeight.w700)),
+                          Text('الحصة المباشرة', style: TextStyle(fontWeight: FontWeight.w700)),
                         ]),
                         const SizedBox(height: 8),
-                        Text('${_context!['room_name']}',
-                            textDirection: TextDirection.ltr,
-                            style: const TextStyle(fontSize: 13)),
-                        const SizedBox(height: 4),
                         Text(
                             'دخولك كـ ${_context!['participant_role'] == 'teacher' ? 'معلم' : 'طالب'}',
                             style: const TextStyle(fontSize: 13, color: AppColors.muted)),
                       ],
                     ),
                   ),
-                if (_token != null)
-                  AppCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Row(children: [
-                          Icon(Icons.check_circle, color: AppColors.success),
-                          SizedBox(width: 8),
-                          Text('السيرفر جهّز تذكرة دخول للغرفة',
-                              style: TextStyle(fontWeight: FontWeight.w700)),
-                        ]),
-                        const SizedBox(height: 8),
-                        Text('${_token!['url']}',
-                            textDirection: TextDirection.ltr,
-                            style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'الصوت والصورة لسه مش متوصلين في النسخة دي: محتاج livekit_client وشاشة المشاركين. '
-                          'التذكرة نفسها حقيقية ومحدودة بالغرفة دي.',
-                          style: TextStyle(fontSize: 13, color: AppColors.muted, height: 1.6),
+                const SizedBox(height: 10),
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        Icon(_token != null ? Icons.videocam_outlined : Icons.videocam_off_outlined,
+                            color: _token != null ? AppColors.primary : AppColors.warn),
+                        const SizedBox(width: 8),
+                        Text(
+                          _token != null ? 'المكالمة مش متاحة في التطبيق دلوقتي' : 'المكالمة المرئية مش متاحة دلوقتي',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                      ],
-                    ),
-                  )
-                else
-                  AppCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Row(children: [
-                          Icon(Icons.videocam_off_outlined, color: AppColors.warn),
-                          SizedBox(width: 8),
-                          Text('الاتصال المرئي مش متفعّل على السيرفر',
-                              style: TextStyle(fontWeight: FontWeight.w700)),
-                        ]),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'عشان المكالمة تشتغل لازم مشروع LiveKit ومفاتيحه على السيرفر، وبعدها دالة التذاكر تتنشر. '
-                          'مش هيظهرلك اتصال وهمي.',
-                          style: TextStyle(fontSize: 13, color: AppColors.muted, height: 1.6),
-                        ),
-                        if (_error != null) ...[
-                          const SizedBox(height: 10),
-                          Text(_error!, style: const TextStyle(fontSize: 11, color: AppColors.danger)),
-                        ],
-                      ],
-                    ),
+                      ]),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'الحصة المباشرة بالصوت والصورة مش متاحة في النسخة الحالية من التطبيق. '
+                        'لحد ما تتاح، كل التواصل مع المعلم والطلاب بيتم من المحادثة.',
+                        style: TextStyle(fontSize: 13, color: AppColors.muted, height: 1.6),
+                      ),
+                    ],
                   ),
+                ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
                   onPressed: _busy ? null : _load,
