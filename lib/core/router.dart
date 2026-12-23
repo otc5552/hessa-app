@@ -9,6 +9,7 @@ import '../features/call/call_screen.dart';
 import '../features/inbox/inbox_screens.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/owner/owner_screen.dart';
+import '../features/owner/owner_ui.dart';
 import '../features/student/student_screens.dart';
 import '../features/teacher/teacher_screens.dart';
 import '../features/teacher/documents_screen.dart';
@@ -33,12 +34,19 @@ final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/start',
     refreshListenable: refresh,
-    redirect: (context, state) {
+    redirect: (context, state) async {
       final loggedIn = Supabase.instance.client.auth.currentSession != null;
       final loc = state.matchedLocation;
       final isAuthRoute = loc == '/role' || loc == '/signup' || loc == '/login';
       if (!loggedIn && !isAuthRoute) return '/role';
       if (loggedIn && (isAuthRoute || loc == '/')) return '/start';
+      // The owner console is a role, not a link. A signed-in student or teacher
+      // who reaches /owner is sent to the one plain answer instead of a screen
+      // full of queries the database will refuse.
+      if (loggedIn && loc == '/owner') {
+        final role = await _roleOrNull(ref);
+        if (role != null && role != 'admin') return '/owner-denied';
+      }
       return null;
     },
     routes: [
@@ -65,6 +73,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/documents', builder: (_, __) => const TeacherDocumentsScreen()),
       GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
       GoRoute(path: '/owner', builder: (_, __) => const OwnerScreen()),
+      GoRoute(path: '/owner-denied', builder: (_, __) => const OwnerDeniedScreen()),
       GoRoute(path: '/notifications', builder: (_, __) => const NotificationsScreen()),
       GoRoute(path: '/chats', builder: (_, __) => const ConversationsScreen()),
       GoRoute(
@@ -79,3 +88,14 @@ final routerProvider = Provider<GoRouter>((ref) {
     ],
   );
 });
+
+/// The signed-in account's role, read once. A failure returns null so the
+/// screen shows the error itself rather than the router bouncing in a loop.
+Future<String?> _roleOrNull(Ref ref) async {
+  try {
+    final profile = await ref.read(myProfileProvider.future);
+    return profile?['role'] as String?;
+  } catch (_) {
+    return null;
+  }
+}
