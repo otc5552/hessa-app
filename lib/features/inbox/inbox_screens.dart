@@ -64,6 +64,10 @@ IconData iconForKind(String kind) => switch (kind) {
       'topup_reject' || 'topup_request_resubmission' => Icons.report_gmailerrorred_outlined,
       'teacher_approved' || 'teacher_pending_review' => Icons.verified_user_outlined,
       'seat_booked' => Icons.event_seat_outlined,
+      'new_booking' => Icons.person_add_alt_1_outlined,
+      'lesson_scheduled' => Icons.event_available_outlined,
+      'report_reviewed' || 'report_closed' => Icons.flag_outlined,
+      'lesson_report' => Icons.flag_outlined,
       'group_full' => Icons.groups_outlined,
       'lesson_started' => Icons.play_circle_outline,
       'message' => Icons.chat_bubble_outline,
@@ -81,13 +85,17 @@ class NotificationsScreen extends ConsumerWidget {
       case 'message':
         final id = data['conversation_id'];
         if (id != null) context.push('/chat/$id');
-      case 'seat_booked' || 'group_full' || 'lesson_started':
+      case 'seat_booked' || 'new_booking' || 'lesson_scheduled' || 'group_full' || 'lesson_started':
         final id = data['group_id'];
         if (id != null) context.push('/group/$id');
       case 'topup_approved' || 'topup_reject' || 'topup_request_resubmission':
         context.push('/topup');
       case 'new_review':
         context.push('/teacher');
+      case 'lesson_report' || 'report_reviewed' || 'report_closed':
+        // A report notification opens nothing: the details stay with the
+        // platform, and the reporter already has the outcome in the card.
+        break;
       default:
         break;
     }
