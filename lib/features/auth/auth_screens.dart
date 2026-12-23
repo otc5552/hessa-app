@@ -348,7 +348,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('اكتب بريدك، وهنبعتلك رابط تغيّر منه كلمة المرور.',
+            const Text('اكتب بريدك، وهنبعتلك رابط على البريد تفتحه وتغيّر منه كلمة المرور.',
                 style: TextStyle(fontSize: 13, color: AppColors.muted, height: 1.6)),
             const SizedBox(height: 12),
             TextField(
@@ -377,7 +377,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('بعتنالك رابط على البريد. افتحه من نفس الجهاز.')),
+        const SnackBar(
+          content: Text('لو البريد مسجل عندنا، هيوصلك رابط. افتحه من نفس الموبايل. لو ماجالكش، بص في السبام أو استنى شوية وجرب تاني.'),
+          duration: Duration(seconds: 7),
+        ),
       );
     } catch (e) {
       if (!mounted) return;

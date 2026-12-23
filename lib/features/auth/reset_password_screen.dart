@@ -47,10 +47,14 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
     });
     try {
       await ref.read(supabaseProvider).auth.updateUser(UserAttributes(password: password));
+      // The recovery session has done its one job. Signing out means the next
+      // sign-in proves the new password works.
+      ref.read(recoveryPendingProvider.notifier).state = false;
+      await ref.read(supabaseProvider).auth.signOut();
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('تم تغيير كلمة المرور.')));
-      context.go('/start');
+          .showSnackBar(const SnackBar(content: Text('تم تغيير كلمة المرور. ادخل بكلمة المرور الجديدة.')));
+      context.go('/login');
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
     } finally {
@@ -60,13 +64,16 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final hasSession = ref.watch(supabaseProvider).auth.currentSession != null;
+    // A session is not enough: only a session that came back from the reset
+    // link may set a new password.
+    final hasRecovery =
+        ref.watch(recoveryPendingProvider) && ref.watch(supabaseProvider).auth.currentSession != null;
     return Scaffold(
       appBar: AppBar(title: const Text('كلمة مرور جديدة')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
         children: [
-          if (!hasSession) ...[
+          if (!hasRecovery) ...[
             const Icon(Icons.link_off, size: 44, color: AppColors.muted),
             const SizedBox(height: 12),
             const Text(
@@ -80,7 +87,10 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
             ),
             const SizedBox(height: 20),
             FilledButton(
-              onPressed: () => context.go('/login'),
+              onPressed: () {
+                ref.read(recoveryPendingProvider.notifier).state = false;
+                context.go('/login');
+              },
               child: const Text('رجوع لتسجيل الدخول'),
             ),
           ] else ...[
