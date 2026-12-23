@@ -10,6 +10,7 @@ import 'owner_approvals.dart';
 import 'owner_groups.dart';
 import 'owner_people.dart';
 import 'owner_tickets.dart';
+import 'owner_transfers.dart';
 import 'owner_topups.dart';
 import 'owner_ui.dart';
 
@@ -74,6 +75,7 @@ class _OwnerConsoleState extends ConsumerState<OwnerConsole> {
         children: const [
           OwnerTopupsTab(),
           OwnerApprovalsTab(),
+          OwnerTransfersTab(),
           OwnerGroupsTab(),
           OwnerTicketsTab(),
           OwnerPeopleTab(),
@@ -92,6 +94,11 @@ class _OwnerConsoleState extends ConsumerState<OwnerConsole> {
             icon: Icon(Icons.how_to_reg_outlined),
             selectedIcon: Icon(Icons.how_to_reg),
             label: 'الاعتمادات',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.swap_horiz_outlined),
+            selectedIcon: Icon(Icons.swap_horiz),
+            label: 'التحويلات',
           ),
           NavigationDestination(
             icon: Icon(Icons.groups_outlined),

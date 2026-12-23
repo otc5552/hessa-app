@@ -352,25 +352,9 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
   bool _busy = false;
   String? _error;
 
-  Future<void> _book() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await ref.read(studentRepoProvider).bookSeat(widget.groupId);
-      ref.invalidate(openGroupsProvider);
-      ref.invalidate(myBookingsProvider);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('اتأكد المقعد فورًا. باقي الدفع للمعلم مباشرة.')),
-      );
-    } catch (e) {
-      setState(() => _error = friendlyError(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
+  /// The seat is no longer taken by the student directly: the student pays the
+  /// platform, the owner approves, and the approval books the seat.
+  void _pay() => context.push('/pay/${widget.groupId}');
 
   @override
   Widget build(BuildContext context) {
@@ -510,7 +494,7 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
                 ),
               ] else
                 FilledButton(
-                  onPressed: (open && !_busy) ? _book : null,
+                  onPressed: (open && !_busy) ? _pay : null,
                   child: _busy
                       ? const SizedBox(
                           height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
@@ -522,7 +506,7 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
               ],
               const SizedBox(height: 10),
               const Text(
-                'الحجز بيتأكد فورًا. الدفع للمعلم مباشرة، وحِصّة مش بتستلم أو ترد فلوس الحصص.',
+                'بتحوّل على حساب المنصة وترفع صورة التحويل، والمقعد بيتأكد بعد مراجعة الإدارة. المنصة بتسوّي مع المعلم بعد كده.',
                 style: TextStyle(fontSize: 12, color: AppColors.muted, height: 1.5),
               ),
             ],

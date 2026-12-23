@@ -12,6 +12,7 @@ import '../features/inbox/inbox_screens.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/owner/owner_screen.dart';
 import '../features/owner/owner_ui.dart';
+import '../features/student/pay_group_screen.dart';
 import '../features/student/student_screens.dart';
 import '../features/teacher/teacher_screens.dart';
 import '../features/teacher/documents_screen.dart';
@@ -72,6 +73,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => GroupDetailsScreen(groupId: state.pathParameters['id']!),
       ),
       GoRoute(path: '/bookings', builder: (_, __) => const MyBookingsScreen()),
+      GoRoute(
+        path: '/pay/:groupId',
+        builder: (_, state) => PayGroupScreen(groupId: state.pathParameters['groupId']!),
+      ),
       GoRoute(path: '/wallet', builder: (_, __) => const WalletScreen()),
       GoRoute(path: '/topup', builder: (_, __) => const TopUpScreen()),
       GoRoute(path: '/create-group', builder: (_, __) => const CreateGroupScreen()),

@@ -50,3 +50,29 @@ teacher directly. Three different things, three different tables.
 The database side is in place and applied; the app side is next. Until it is
 built, nothing writes to `student_transfers` and no behaviour has changed for
 students: they still book through `reserve_seat` as they do today.
+
+## The student screen and the owner queue
+
+`lib/features/student/pay_group_screen.dart` (route `/pay/:groupId`) replaces
+the old one-tap booking. The student sees the platform's receiving account read
+from `platform_receiving_accounts`, enters the amount and the sending number,
+and uploads the transfer screenshot to the `receipts` bucket under
+`<their uid>/transfer-<ts>.<ext>` — the same first-folder-is-your-uid shape the
+teacher receipt upload uses, because that is what the bucket's write policy
+checks. The row goes into `student_transfers` with status `submitted`. The
+button on the group screen now opens this screen instead of calling
+`reserve_seat`; nothing in the student app books a seat any more.
+
+The screen shows the latest transfer for that group: under review, approved, or
+rejected with the owner's reason plus "your place is still held, send another
+one". A rejected transfer can be resubmitted; the seat is not released by a
+rejection and not created by a submission.
+
+`lib/features/owner/owner_transfers.dart` is the owner's queue, a tab in the
+owner console between the approvals and the groups. It lists transfers filtered
+by status, shows the student, the group, the amount, the sending number and the
+screenshot (signed URL, 10 minutes), and offers اعتماد / رفض. Approve confirms
+first and calls `review_student_transfer(approve)`, which runs
+`reserve_seat` — so a group that filled up in the meantime fails the approval
+and the transfer stays pending instead of silently confirming nothing. Reject
+requires a reason and writes it to `decision_reason`.

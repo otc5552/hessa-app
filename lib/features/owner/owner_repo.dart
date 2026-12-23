@@ -193,6 +193,47 @@ class OwnerRepo {
   }
 
   // ---------------------------------------------------------------------
+  // تحويلات الطلاب
+  // ---------------------------------------------------------------------
+  Future<List<Map<String, dynamic>>> studentTransfers(String filter) async {
+    final base = db.from('student_transfers').select(
+        'id, student_id, group_id, amount_egp, sender_number, transfer_date, screenshot_path, status, decision_reason, created_at');
+    final rows = filter == 'all'
+        ? await base.order('created_at', ascending: false).limit(200)
+        : await base.eq('status', filter).order('created_at', ascending: false).limit(200);
+    final list = List<Map<String, dynamic>>.from(rows);
+    final names = await _names({for (final r in list) r['student_id'] as String?});
+    final groupIds = {for (final r in list) r['group_id'] as String?}.whereType<String>().toList();
+    final titles = <String, String>{};
+    if (groupIds.isNotEmpty) {
+      final groups = await db.from('lesson_groups').select('id, title').inFilter('id', groupIds);
+      for (final g in groups) {
+        titles[g['id'] as String] = (g['title'] as String?) ?? '';
+      }
+    }
+    return [
+      for (final r in list)
+        {
+          ...r,
+          'student_name': names[r['student_id']] ?? '',
+          'group_title': titles[r['group_id']] ?? '',
+        },
+    ];
+  }
+
+  Future<void> reviewStudentTransfer({
+    required String transferId,
+    required String decision,
+    String? reason,
+  }) async {
+    await db.rpc('review_student_transfer', params: {
+      'p_transfer_id': transferId,
+      'p_decision': decision,
+      'p_reason': reason,
+    });
+  }
+
+  // ---------------------------------------------------------------------
   // الناس (قراءة فقط)
   // ---------------------------------------------------------------------
   Future<List<Map<String, dynamic>>> people() async {
@@ -254,4 +295,9 @@ final ownerTicketThreadProvider =
 
 final ownerPeopleProvider = FutureProvider<List<Map<String, dynamic>>>((ref) {
   return ref.watch(ownerRepoProvider).people();
+});
+
+final ownerTransfersProvider =
+    FutureProvider.family<List<Map<String, dynamic>>, String>((ref, filter) {
+  return ref.watch(ownerRepoProvider).studentTransfers(filter);
 });
