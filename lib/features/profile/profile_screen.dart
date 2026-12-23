@@ -6,6 +6,7 @@ import '../../core/providers.dart';
 import '../../core/strings.dart';
 import '../../core/ui.dart';
 import '../auth/auth_repo.dart';
+import '../teacher/teacher_tier.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -63,7 +64,10 @@ class ProfileScreen extends ConsumerWidget {
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          if (profile.valueOrNull?['role'] == 'teacher') ...[
+            const _TierCard(),
+            const SizedBox(height: 8),
+          ],
           AppCard(
             padding: EdgeInsets.zero,
             child: Column(
@@ -122,6 +126,56 @@ class ProfileScreen extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Where the teacher stands, and how many lessons are left before the next
+/// step. Counted from sessions that ended; the numbers come from the platform
+/// settings, so this card changes when the owner changes them.
+class _TierCard extends ConsumerWidget {
+  const _TierCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tier = ref.watch(teacherTierProvider);
+    return tier.when(
+      loading: () => const AppCard(child: LinearProgressIndicator()),
+      error: (e, _) => AppCard(child: ErrorView(message: friendlyError(e))),
+      data: (t) {
+        if (t == null) return const SizedBox.shrink();
+        final next = t.nextMin;
+        return AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.military_tech_outlined, size: 20, color: AppColors.primary),
+                  const SizedBox(width: 8),
+                  const Text('درجتك', style: TextStyle(fontWeight: FontWeight.w700)),
+                  const Spacer(),
+                  StatusChip(label: t.label, tone: ChipTone.info),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text('${fmtInt(t.lessons)} درس خلصته', style: const TextStyle(fontSize: 13)),
+              if (next != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'فاضل ${fmtInt(next - t.lessons)} درس للدرجة اللي بعدها.',
+                  style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+                ),
+              ] else
+                const Padding(
+                  padding: EdgeInsets.only(top: 4),
+                  child: Text('وصلت لأعلى درجة.',
+                      style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
