@@ -18,8 +18,36 @@ const supabaseAnonKey = String.fromEnvironment(
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+  // Staying signed in across a restart is a promise to the person, not an
+  // implementation detail, so the two options that make it true are stated
+  // here instead of being inherited from the library's defaults: the session
+  // is written to the device and read back before the first frame, and the
+  // token refreshes itself while the app is open.
+  await Supabase.initialize(
+    url: supabaseUrl,
+    anonKey: supabaseAnonKey,
+    authOptions: const FlutterAuthClientOptions(autoRefreshToken: true),
+  );
+  await _restoreUsableSession();
   runApp(const ProviderScope(child: HessaApp()));
+}
+
+/// The stored session comes back before the first frame, but its access token
+/// may already be past its hour. The library refreshes it in the background
+/// without anyone waiting for the result, so the first screens of the session
+/// could fire queries with a dead token and get 401s - which looks exactly
+/// like having been signed out. One awaited refresh here closes that window.
+/// If it fails (offline, for instance) the stored session is left alone and the
+/// app opens anyway; the next resume or request tries again.
+Future<void> _restoreUsableSession() async {
+  final auth = Supabase.instance.client.auth;
+  final session = auth.currentSession;
+  if (session == null || !session.isExpired) return;
+  try {
+    await auth.refreshSession();
+  } catch (_) {
+    // Keep the session we have; do not sign anybody out over a bad network.
+  }
 }
 
 class HessaApp extends ConsumerWidget {
