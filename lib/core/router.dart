@@ -10,6 +10,7 @@ import '../features/auth/welcome_screen.dart';
 import '../features/call/call_screen.dart';
 import '../features/inbox/inbox_screens.dart';
 import '../features/profile/profile_screen.dart';
+import '../features/reports/report_screen.dart';
 import '../features/owner/owner_screen.dart';
 import '../features/owner/owner_ui.dart';
 import '../features/student/pay_group_screen.dart';
@@ -82,6 +83,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/create-group', builder: (_, __) => const CreateGroupScreen()),
       GoRoute(path: '/documents', builder: (_, __) => const TeacherDocumentsScreen()),
       GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
+      GoRoute(path: '/report', builder: (_, __) => const ReportScreen()),
       GoRoute(path: '/owner', builder: (_, __) => const OwnerScreen()),
       GoRoute(path: '/owner-denied', builder: (_, __) => const OwnerDeniedScreen()),
       GoRoute(path: '/notifications', builder: (_, __) => const NotificationsScreen()),
