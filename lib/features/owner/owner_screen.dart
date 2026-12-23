@@ -9,6 +9,7 @@ import '../auth/auth_repo.dart';
 import 'owner_approvals.dart';
 import 'owner_groups.dart';
 import 'owner_people.dart';
+import 'owner_reports.dart';
 import 'owner_tickets.dart';
 import 'owner_transfers.dart';
 import 'owner_topups.dart';
@@ -78,6 +79,7 @@ class _OwnerConsoleState extends ConsumerState<OwnerConsole> {
           OwnerTransfersTab(),
           OwnerGroupsTab(),
           OwnerTicketsTab(),
+          OwnerReportsTab(),
           OwnerPeopleTab(),
         ],
       ),
@@ -109,6 +111,11 @@ class _OwnerConsoleState extends ConsumerState<OwnerConsole> {
             icon: Icon(Icons.support_agent_outlined),
             selectedIcon: Icon(Icons.support_agent),
             label: 'الدعم',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.flag_outlined),
+            selectedIcon: Icon(Icons.flag),
+            label: 'البلاغات',
           ),
           NavigationDestination(
             icon: Icon(Icons.people_outline),
