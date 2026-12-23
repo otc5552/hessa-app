@@ -305,6 +305,8 @@ class _TeacherCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rating = (teacher['rating_avg'] ?? 0) as num;
+    final platform = (teacher['platform_rating'] ?? 0) as num;
+    final lessons = (teacher['lessons_completed'] ?? 0) as num;
     return AppCard(
       child: Row(
         children: [
@@ -331,9 +333,23 @@ class _TeacherCard extends StatelessWidget {
                 const SizedBox(height: 5),
                 Row(
                   children: [
+                    const Icon(Icons.verified_outlined, size: 14, color: AppColors.primary),
+                    const SizedBox(width: 3),
+                    Text('تقييم المنصة ${platform.toStringAsFixed(1)}',
+                        style: const TextStyle(fontSize: 12, color: AppColors.primary)),
+                    Text(' • ${fmtInt(lessons)} حصة',
+                        style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Row(
+                  children: [
                     const Icon(Icons.star, size: 14, color: AppColors.accent),
                     const SizedBox(width: 3),
-                    Text('${rating.toStringAsFixed(1)} (${teacher['rating_count'] ?? 0})',
+                    Text(
+                        rating == 0
+                            ? 'تقييم الطلاب — لسه'
+                            : 'تقييم الطلاب ${rating.toStringAsFixed(1)} (${fmtInt(teacher['rating_count'] as num?)})',
                         style: const TextStyle(fontSize: 12, color: AppColors.muted)),
                     const SizedBox(width: 10),
                     Text('${teacher['open_groups'] ?? 0} مجموعة مفتوحة',

@@ -45,6 +45,20 @@ final myTeacherProfileProvider = FutureProvider<Map<String, dynamic>?>((ref) asy
   return rows.isEmpty ? null : rows.first;
 });
 
+/// The teacher's row in the public directory: the platform rating (derived
+/// from completed lessons) and the students' rating side by side.
+final myDirectoryRowProvider = FutureProvider<Map<String, dynamic>?>((ref) async {
+  final user = ref.watch(currentUserProvider);
+  if (user == null) return null;
+  final rows = await ref
+      .watch(supabaseProvider)
+      .from('v_teacher_directory')
+      .select('platform_rating, lessons_completed, rating_avg, rating_count')
+      .eq('id', user.id)
+      .limit(1);
+  return rows.isEmpty ? null : Map<String, dynamic>.from(rows.first);
+});
+
 final myStudentProfileProvider = FutureProvider<Map<String, dynamic>?>((ref) async {
   final user = ref.watch(currentUserProvider);
   if (user == null) return null;

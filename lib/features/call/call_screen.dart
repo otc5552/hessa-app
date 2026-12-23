@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/providers.dart';
 import '../../core/strings.dart';
@@ -27,19 +28,44 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   String? _error;
   Map<String, dynamic>? _context;
   Map<String, dynamic>? _token;
-  final WhiteboardController _board = WhiteboardController();
+  late final WhiteboardController _board;
+  RealtimeChannel? _boardChannel;
   bool _boardFull = false;
+  bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // One channel per lesson, named after the session, so the teacher and the
+    // student in this room draw on the same board. `self: false` keeps our own
+    // strokes out of the echo.
+    final db = ref.read(supabaseProvider);
+    final me = db.auth.currentUser?.id ?? 'anon';
+    _board = WhiteboardController(clientId: me);
+    final channel = db.channel(
+      'whiteboard:${widget.sessionId}',
+      opts: const RealtimeChannelConfig(self: false),
+    );
+    channel.onBroadcast(event: 'wb', callback: _board.onRemote).subscribe();
+    _board.channel = channel;
+    _boardChannel = channel;
+  }
 
   @override
   void dispose() {
+    final ch = _boardChannel;
+    if (ch != null) ref.read(supabaseProvider).removeChannel(ch);
     _board.dispose();
     super.dispose();
   }
 
   @override
-  void initState() {
-    super.initState();
-    _load();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_started) {
+      _started = true;
+      _load();
+    }
   }
 
   Future<void> _load() async {

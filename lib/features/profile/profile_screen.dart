@@ -140,21 +140,24 @@ class ProfileScreen extends ConsumerWidget {
   }
 }
 
-/// How the students rated this teacher. The average is the platform's own
-/// number (rating_avg, kept by the reviews trigger), not a figure worked out
-/// on the phone.
+/// Two numbers that mean different things, side by side so nobody confuses
+/// them: the platform rating, which the system derives from how many lessons
+/// the teacher has actually taught, and the students' rating, which is the
+/// average of what students chose to give.
 class _RatingCard extends ConsumerWidget {
   const _RatingCard();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tp = ref.watch(myTeacherProfileProvider);
-    return tp.when(
+    final row = ref.watch(myDirectoryRowProvider);
+    return row.when(
       loading: () => const AppCard(child: LinearProgressIndicator()),
       error: (e, _) => const SizedBox.shrink(),
-      data: (t) {
-        final avg = (t?['rating_avg'] ?? 0) as num;
-        final count = (t?['rating_count'] ?? 0) as num;
+      data: (r) {
+        final platform = (r?['platform_rating'] ?? 0) as num;
+        final lessons = (r?['lessons_completed'] ?? 0) as num;
+        final students = (r?['rating_avg'] ?? 0) as num;
+        final count = (r?['rating_count'] ?? 0) as num;
         return AppCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -163,29 +166,83 @@ class _RatingCard extends ConsumerWidget {
                 children: [
                   Icon(Icons.star_outline, size: 20, color: AppColors.primary),
                   SizedBox(width: 8),
-                  Text('تقييم الطلاب', style: TextStyle(fontWeight: FontWeight.w700)),
+                  Text('تقييماتك', style: TextStyle(fontWeight: FontWeight.w700)),
                 ],
               ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  for (var i = 1; i <= 5; i++)
-                    Icon(
-                      i <= avg.round() ? Icons.star : Icons.star_border,
-                      size: 18,
-                      color: const Color(0xFFE0A200),
-                    ),
-                  const SizedBox(width: 8),
-                  Text(
-                    count == 0 ? 'لسه مفيش تقييمات' : '${avg.toStringAsFixed(1)} من ${fmtInt(count)} تقييم',
-                    style: const TextStyle(fontSize: 13, color: AppColors.muted),
-                  ),
-                ],
+              const SizedBox(height: 10),
+              _RatingLine(
+                icon: Icons.verified_outlined,
+                color: AppColors.primary,
+                label: 'تقييم المنصة',
+                value: platform.toStringAsFixed(1),
+                note: 'البرنامج بيحسبه من عدد حصصك: ${fmtInt(lessons)} حصة',
+                stars: platform.toDouble(),
+              ),
+              const Divider(height: 18),
+              _RatingLine(
+                icon: Icons.star,
+                color: const Color(0xFFE0A200),
+                label: 'تقييم الطلاب',
+                value: count == 0 ? '—' : students.toStringAsFixed(1),
+                note: count == 0 ? 'لسه مفيش طالب قيّمك' : 'من ${fmtInt(count)} تقييم',
+                stars: count == 0 ? null : students.toDouble(),
               ),
             ],
           ),
         );
       },
+    );
+  }
+}
+
+class _RatingLine extends StatelessWidget {
+  const _RatingLine({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.value,
+    required this.note,
+    this.stars,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String label;
+  final String value;
+  final String note;
+  final double? stars;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  const SizedBox(width: 8),
+                  Text(value,
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color)),
+                  if (stars != null) ...[
+                    const SizedBox(width: 6),
+                    for (var i = 1; i <= 5; i++)
+                      Icon(i <= stars!.round() ? Icons.star : Icons.star_border,
+                          size: 13, color: const Color(0xFFE0A200)),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(note, style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

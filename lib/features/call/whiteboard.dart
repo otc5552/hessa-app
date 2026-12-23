@@ -1,47 +1,135 @@
+import 'dart:async';
 import 'dart:ui' show PointMode;
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/strings.dart';
 
-/// A plain freehand board for the lesson screen: a finger or a stylus draws,
-/// the toolbar changes the colour, undoes the last line, or clears.
+/// A freehand board for the lesson screen that two people share.
 ///
-/// It keeps its strokes in a controller the screen owns, so toggling the board
-/// to full width does not wipe what is already drawn.
+/// Every stroke is broadcast over a Supabase realtime channel named after the
+/// session, so the teacher and the student in the same lesson see each other's
+/// writing as it happens. The board still works with no connection: the local
+/// strokes are drawn immediately and the broadcast is best effort.
+///
+/// The channel is public, keyed by the session id: anyone who knows that id
+/// could listen. Session ids are not shown to students, but if the board is
+/// ever used for anything sensitive it should move to a private channel with
+/// an RLS policy on realtime.messages.
 class WhiteboardController extends ChangeNotifier {
-  final List<WhiteboardStroke> _strokes = [];
-  Color color = const Color(0xFF1F2A24);
+  WhiteboardController({this.clientId = ''});
 
-  List<WhiteboardStroke> get strokes => List.unmodifiable(_strokes);
-  bool get isEmpty => _strokes.isEmpty;
+  /// Identifies this device's strokes so the echo of our own writing is never
+  /// mistaken for the other side's.
+  final String clientId;
+
+  RealtimeChannel? channel;
+
+  final List<WhiteboardStroke> _mine = [];
+  final Map<String, WhiteboardStroke> _theirs = {};
+  final List<Offset> _pending = [];
+  Timer? _flush;
+  int _seq = 0;
+  String? _activeId;
+
+  Color color = whiteboardColors.first;
+
+  bool get isEmpty => _mine.isEmpty && _theirs.isEmpty;
+
+  /// Everything to paint: our strokes, then theirs, in the order they arrived.
+  List<WhiteboardStroke> get strokes => [..._mine, ..._theirs.values];
+
+  void setColor(Color c) {
+    color = c;
+    notifyListeners();
+  }
 
   void start(Offset point) {
-    _strokes.add(WhiteboardStroke(color, [point]));
+    final id = '$clientId-${_seq++}';
+    _activeId = id;
+    _mine.add(WhiteboardStroke(id, color, [point]));
+    _send({'t': 'start', 'id': id, 'c': whiteboardColors.indexOf(color), 'x': point.dx, 'y': point.dy});
     notifyListeners();
   }
 
   void extend(Offset point) {
-    if (_strokes.isEmpty) return;
-    _strokes.last.points.add(point);
+    if (_activeId == null || _mine.isEmpty) return;
+    _mine.last.points.add(point);
+    _pending.add(point);
+    _flush ??= Timer(const Duration(milliseconds: 40), () {
+      _flush = null;
+      if (_pending.isEmpty) return;
+      final batch = List<Offset>.from(_pending);
+      _pending.clear();
+      _send({
+        't': 'points',
+        'id': _activeId,
+        'pts': [for (final p in batch) [p.dx, p.dy]],
+      });
+    });
     notifyListeners();
   }
 
   void undo() {
-    if (_strokes.isEmpty) return;
-    _strokes.removeLast();
+    if (_mine.isEmpty) return;
+    _mine.removeLast();
+    _activeId = null;
+    _send({'t': 'undo'});
     notifyListeners();
   }
 
   void clear() {
-    if (_strokes.isEmpty) return;
-    _strokes.clear();
+    if (isEmpty) return;
+    _mine.clear();
+    _theirs.clear();
+    _activeId = null;
+    _send({'t': 'clear'});
     notifyListeners();
+  }
+
+  /// A message from the other side of the lesson.
+  void onRemote(Map<String, dynamic> m) {
+    final type = m['t'];
+    final id = m['id'] as String?;
+    switch (type) {
+      case 'start':
+        if (id == null) return;
+        final idx = (m['c'] as num?)?.toInt() ?? 0;
+        final c = whiteboardColors[idx.clamp(0, whiteboardColors.length - 1)];
+        _theirs[id] = WhiteboardStroke(id, c, [Offset((m['x'] as num).toDouble(), (m['y'] as num).toDouble())]);
+      case 'points':
+        final stroke = id == null ? null : _theirs[id];
+        if (stroke == null) return;
+        for (final p in (m['pts'] as List? ?? const [])) {
+          final pair = p as List;
+          stroke.points.add(Offset((pair[0] as num).toDouble(), (pair[1] as num).toDouble()));
+        }
+      case 'undo':
+        if (_theirs.isNotEmpty) _theirs.remove(_theirs.keys.last);
+      case 'clear':
+        _theirs.clear();
+    }
+    notifyListeners();
+  }
+
+  void _send(Map<String, dynamic> payload) {
+    final ch = channel;
+    if (ch == null) return;
+    // Best effort: a dropped broadcast must never interrupt the drawing.
+    ch.sendBroadcastMessage(event: 'wb', payload: payload).ignore();
+  }
+
+  @override
+  void dispose() {
+    _flush?.cancel();
+    super.dispose();
   }
 }
 
 class WhiteboardStroke {
-  WhiteboardStroke(this.color, this.points);
+  WhiteboardStroke(this.id, this.color, this.points);
+  final String id;
   final Color color;
   final List<Offset> points;
 }
@@ -90,10 +178,7 @@ class WhiteboardView extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 2),
                     child: InkWell(
-                      onTap: () {
-                        controller.color = c;
-                        controller.notifyListeners();
-                      },
+                      onTap: () => controller.setColor(c),
                       borderRadius: BorderRadius.circular(20),
                       child: Container(
                         width: 22,
