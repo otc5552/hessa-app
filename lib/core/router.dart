@@ -31,6 +31,16 @@ class AuthRefresh extends ChangeNotifier {
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
+  // A recovery link is the only thing that may put someone on the
+  // new-password screen. The flag is set by a listener registered before the
+  // router's own one, so the redirect below already sees it on that same auth
+  // event instead of a frame later.
+  final recovery = ref.read(recoveryPendingProvider.notifier);
+  final recoverySub = Supabase.instance.client.auth.onAuthStateChange.listen((state) {
+    if (state.event == AuthChangeEvent.passwordRecovery) recovery.state = true;
+  });
+  ref.onDispose(recoverySub.cancel);
+
   final refresh = AuthRefresh(ref.watch(supabaseProvider).auth.onAuthStateChange);
   ref.onDispose(refresh.dispose);
 
@@ -40,6 +50,13 @@ final routerProvider = Provider<GoRouter>((ref) {
     redirect: (context, state) async {
       final loggedIn = Supabase.instance.client.auth.currentSession != null;
       final loc = state.matchedLocation;
+      // Coming back from a reset link, the only place to be is the screen that
+      // sets the new password. Without this the recovery session counts as a
+      // normal sign-in and the person lands on their home screen with the old
+      // password still in place.
+      if (ref.read(recoveryPendingProvider)) {
+        return loc == '/reset-password' ? null : '/reset-password';
+      }
       final isAuthRoute =
           loc == '/welcome' || loc == '/role' || loc == '/signup' || loc == '/login' || loc == '/reset-password';
       if (!loggedIn && !isAuthRoute) return '/welcome';

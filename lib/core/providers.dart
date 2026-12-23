@@ -3,6 +3,11 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 final supabaseProvider = Provider<SupabaseClient>((ref) => Supabase.instance.client);
 
+/// True only while the app holds a session that came from a password-recovery
+/// link. The new-password screen refuses to save without it, so an ordinary
+/// signed-in session can never change a password without the old one.
+final recoveryPendingProvider = StateProvider<bool>((ref) => false);
+
 /// Emits on sign-in, sign-out and token refresh so the router can react.
 final authStateProvider = StreamProvider<AuthState>((ref) {
   return ref.watch(supabaseProvider).auth.onAuthStateChange;
