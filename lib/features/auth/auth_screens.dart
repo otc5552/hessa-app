@@ -335,6 +335,56 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  /// A reset link comes back into the app through the `hessa://reset` scheme
+  /// the manifest declares, so the new password is chosen here and not in a
+  /// browser tab the person cannot return from.
+  Future<void> _forgot() async {
+    final controller = TextEditingController(text: _email.text.trim());
+    final email = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('نسيت كلمة المرور'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('اكتب بريدك، وهنبعتلك رابط تغيّر منه كلمة المرور.',
+                style: TextStyle(fontSize: 13, color: AppColors.muted, height: 1.6)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              keyboardType: TextInputType.emailAddress,
+              textDirection: TextDirection.ltr,
+              textAlign: TextAlign.left,
+              decoration: const InputDecoration(labelText: S.email),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text(S.cancel)),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            child: const Text('ابعت الرابط'),
+          ),
+        ],
+      ),
+    );
+    if (email == null || email.isEmpty || !mounted) return;
+    try {
+      await ref.read(supabaseProvider).auth.resetPasswordForEmail(
+            email,
+            redirectTo: 'hessa://reset',
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('بعتنالك رابط على البريد. افتحه من نفس الجهاز.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = friendlyError(e));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -374,6 +424,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ? const SizedBox(
                         height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                     : const Text(S.login),
+              ),
+              const SizedBox(height: 6),
+              TextButton(
+                onPressed: _busy ? null : _forgot,
+                child: const Text('نسيت كلمة المرور؟'),
               ),
             ],
           ),

@@ -28,6 +28,14 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- The password-reset link in the email comes back here instead of
+                 stopping in a browser tab. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="hessa" android:host="reset"/>
+            </intent-filter>
         </activity>
 
         <!-- The downloaded APK lives in the app's own cache; the installer needs

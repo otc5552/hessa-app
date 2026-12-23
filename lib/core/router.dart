@@ -5,6 +5,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../features/auth/auth_screens.dart';
 import '../features/auth/pending_screen.dart';
+import '../features/auth/reset_password_screen.dart';
+import '../features/auth/welcome_screen.dart';
 import '../features/call/call_screen.dart';
 import '../features/inbox/inbox_screens.dart';
 import '../features/profile/profile_screen.dart';
@@ -32,13 +34,14 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref.onDispose(refresh.dispose);
 
   return GoRouter(
-    initialLocation: '/start',
+    initialLocation: '/welcome',
     refreshListenable: refresh,
     redirect: (context, state) async {
       final loggedIn = Supabase.instance.client.auth.currentSession != null;
       final loc = state.matchedLocation;
-      final isAuthRoute = loc == '/role' || loc == '/signup' || loc == '/login';
-      if (!loggedIn && !isAuthRoute) return '/role';
+      final isAuthRoute =
+          loc == '/welcome' || loc == '/role' || loc == '/signup' || loc == '/login' || loc == '/reset-password';
+      if (!loggedIn && !isAuthRoute) return '/welcome';
       if (loggedIn && (isAuthRoute || loc == '/')) return '/start';
       // The owner console is a role, not a link. A signed-in student or teacher
       // who reaches /owner is sent to the one plain answer instead of a screen
@@ -50,6 +53,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
+      GoRoute(path: '/welcome', builder: (_, __) => const WelcomeScreen()),
+      GoRoute(path: '/reset-password', builder: (_, __) => const ResetPasswordScreen()),
       GoRoute(path: '/role', builder: (_, __) => const RoleSelectScreen()),
       GoRoute(
         path: '/signup',
