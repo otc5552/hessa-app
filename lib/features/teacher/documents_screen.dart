@@ -13,10 +13,16 @@ import 'video_duration.dart';
 const docKinds = <String, String>{
   'national_id_front': 'بطاقة الرقم القومي — الوجه الأمامي',
   'national_id_back': 'بطاقة الرقم القومي — الوجه الخلفي',
-  'qualification': 'إثبات المؤهل',
-  'cv': 'السيرة الذاتية',
-  'intro_video': 'فيديو تعريف — بتشرح فيه بأسلوبك',
+  'qualification': 'إثبات المؤهل الدراسي',
+  'intro_video': 'فيديو ١ — بتشرح فيه درس',
+  'teaching_video_2': 'فيديو ٢ — شرح إضافي (اختياري)',
+  'syndicate_card': 'كارنيه النقابة (اختياري)',
+  'cv': 'السيرة الذاتية (اختياري)',
 };
+
+/// Which kinds are a video. Two slots: the first is required and the second
+/// is there for a teacher who wants to show a second lesson.
+bool isVideoDoc(String kind) => kind == 'intro_video' || kind == 'teaching_video_2';
 
 const docBucket = 'teacher-documents';
 
@@ -63,7 +69,7 @@ class _TeacherDocumentsScreenState extends ConsumerState<TeacherDocumentsScreen>
   DateTime? _expiry;
 
   Future<void> _pick(String kind) async {
-    if (kind == 'intro_video') return _pickVideo();
+    if (isVideoDoc(kind)) return _pickVideo(kind);
     setState(() {
       _busyKind = kind;
       _error = null;
@@ -101,7 +107,7 @@ class _TeacherDocumentsScreenState extends ConsumerState<TeacherDocumentsScreen>
   /// Records a new clip or takes one from the device, then refuses it locally if
   /// it is longer, shorter or heavier than the platform allows. The length is
   /// read from the file itself - never guessed.
-  Future<void> _pickVideo() async {
+  Future<void> _pickVideo(String kind) async {
     final limits = await ref.read(videoLimitsProvider.future);
     final minSeconds = (limits['min_seconds'] as num).toInt();
     final maxSeconds = (limits['max_seconds'] as num).toInt();
@@ -131,7 +137,7 @@ class _TeacherDocumentsScreenState extends ConsumerState<TeacherDocumentsScreen>
     if (source == null) return;
 
     setState(() {
-      _busyKind = 'intro_video';
+      _busyKind = kind;
       _error = null;
     });
     try {
@@ -161,7 +167,7 @@ class _TeacherDocumentsScreenState extends ConsumerState<TeacherDocumentsScreen>
       final db = ref.read(supabaseProvider);
       final uid = db.auth.currentUser!.id;
       final ext = picked.name.contains('.') ? picked.name.split('.').last.toLowerCase() : 'mp4';
-      final path = '$uid/intro_video-${DateTime.now().millisecondsSinceEpoch}.$ext';
+      final path = '$uid/$kind-${DateTime.now().millisecondsSinceEpoch}.$ext';
       await db.storage.from(docBucket).uploadBinary(
             path,
             bytes,
@@ -177,7 +183,7 @@ class _TeacherDocumentsScreenState extends ConsumerState<TeacherDocumentsScreen>
           );
       await db.from('teacher_documents').upsert({
         'teacher_id': uid,
-        'document_type': 'intro_video',
+        'document_type': kind,
         'storage_path': path,
         'status': 'pending',
         'duration_seconds': seconds,
@@ -260,7 +266,7 @@ class _TeacherDocumentsScreenState extends ConsumerState<TeacherDocumentsScreen>
                           orElse: () => null,
                         ),
                     busy: _busyKind == kind,
-                    note: kind == 'intro_video'
+                    note: isVideoDoc(kind)
                         ? limits.maybeWhen(
                             data: (l) =>
                                 'من ${_clock((l['min_seconds'] as num).toInt())} إلى ${_clock((l['max_seconds'] as num).toInt())} • أقصى حجم ${_mb((l['max_bytes'] as num).toInt())} ميجا',

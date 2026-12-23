@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/strings.dart';
 import '../../core/ui.dart';
-import '../teacher/documents_screen.dart' show docBucket, docKinds;
+import '../teacher/documents_screen.dart' show docBucket, docKinds, isVideoDoc;
 import 'owner_repo.dart';
 import 'owner_ui.dart';
 
@@ -197,7 +197,7 @@ class _OwnerApprovalsTabState extends ConsumerState<OwnerApprovalsTab> {
                   label: docKinds[kind]!,
                   path: _pathOf(docs, kind),
                   expiry: kind.startsWith('national_id') ? _expiryOf(docs, kind) : null,
-                  isVideo: kind == 'intro_video',
+                  isVideo: isVideoDoc(kind),
                   durationSeconds: _intOf(docs, kind, 'duration_seconds'),
                   byteSize: _intOf(docs, kind, 'byte_size'),
                 ),
