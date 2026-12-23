@@ -67,6 +67,8 @@ class ProfileScreen extends ConsumerWidget {
           if (profile.valueOrNull?['role'] == 'teacher') ...[
             const _TierCard(),
             const SizedBox(height: 8),
+            const _RatingCard(),
+            const SizedBox(height: 8),
           ],
           AppCard(
             padding: EdgeInsets.zero,
@@ -134,6 +136,56 @@ class ProfileScreen extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// How the students rated this teacher. The average is the platform's own
+/// number (rating_avg, kept by the reviews trigger), not a figure worked out
+/// on the phone.
+class _RatingCard extends ConsumerWidget {
+  const _RatingCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tp = ref.watch(myTeacherProfileProvider);
+    return tp.when(
+      loading: () => const AppCard(child: LinearProgressIndicator()),
+      error: (e, _) => const SizedBox.shrink(),
+      data: (t) {
+        final avg = (t?['rating_avg'] ?? 0) as num;
+        final count = (t?['rating_count'] ?? 0) as num;
+        return AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.star_outline, size: 20, color: AppColors.primary),
+                  SizedBox(width: 8),
+                  Text('تقييم الطلاب', style: TextStyle(fontWeight: FontWeight.w700)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  for (var i = 1; i <= 5; i++)
+                    Icon(
+                      i <= avg.round() ? Icons.star : Icons.star_border,
+                      size: 18,
+                      color: const Color(0xFFE0A200),
+                    ),
+                  const SizedBox(width: 8),
+                  Text(
+                    count == 0 ? 'لسه مفيش تقييمات' : '${avg.toStringAsFixed(1)} من ${fmtInt(count)} تقييم',
+                    style: const TextStyle(fontSize: 13, color: AppColors.muted),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

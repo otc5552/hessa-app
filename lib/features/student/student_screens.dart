@@ -28,6 +28,15 @@ final myBookingsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) asyn
   return ref.watch(studentRepoProvider).myBookings();
 });
 
+/// The groups where at least one lesson has already ended. A lesson, not the
+/// whole group, is what earns the right to rate the teacher.
+final myEndedGroupsProvider = FutureProvider<Set<String>>((ref) async {
+  ref.watch(authStateProvider);
+  final db = ref.watch(supabaseProvider);
+  final rows = await db.from('lesson_sessions').select('group_id').eq('status', 'ended');
+  return {for (final r in (rows as List)) r['group_id'] as String};
+});
+
 /// booking_id -> the review the student already wrote.
 final myReviewsProvider = FutureProvider<Map<String, Map<String, dynamic>>>((ref) async {
   ref.watch(authStateProvider);
@@ -629,7 +638,12 @@ class _ReviewRow extends ConsumerWidget {
     final mine = ref.watch(myReviewsProvider).valueOrNull ?? const {};
     final review = mine[booking['id'] as String];
     final status = (booking['lesson_groups'] as Map?)?['status'] as String?;
-    final canRate = review == null && status == 'completed';
+    final endedGroups = ref.watch(myEndedGroupsProvider).valueOrNull ?? const <String>{};
+    final groupId = booking['group_id'] as String?;
+    final satALesson = booking['seat_status'] == 'completed' ||
+        status == 'completed' ||
+        (groupId != null && endedGroups.contains(groupId));
+    final canRate = review == null && satALesson;
 
     if (review == null && !canRate) return const SizedBox.shrink();
 

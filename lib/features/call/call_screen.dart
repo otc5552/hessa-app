@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers.dart';
 import '../../core/strings.dart';
 import '../../core/ui.dart';
+import 'whiteboard.dart';
 
 /// Live lesson screen.
 ///
@@ -26,6 +27,14 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   String? _error;
   Map<String, dynamic>? _context;
   Map<String, dynamic>? _token;
+  final WhiteboardController _board = WhiteboardController();
+  bool _boardFull = false;
+
+  @override
+  void dispose() {
+    _board.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -71,6 +80,31 @@ class _CallScreenState extends ConsumerState<CallScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_boardFull) {
+      // Full width: the board takes the whole lesson screen, edge to edge, and
+      // keeps every stroke drawn before the toggle.
+      return Scaffold(
+        appBar: AppBar(
+          title: const Text('السبورة'),
+          actions: [
+            IconButton(
+              tooltip: 'رجوع للحصة',
+              icon: const Icon(Icons.close_fullscreen),
+              onPressed: () => setState(() => _boardFull = false),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) => WhiteboardView(
+              controller: _board,
+              height: constraints.maxHeight,
+              fullWidth: true,
+            ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: Text(_context?['group_title'] as String? ?? 'الدرس المباشر')),
       body: _busy
@@ -115,6 +149,29 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                         'لحد ما تتاح، كل التواصل مع المعلم والطلاب بيتم من المحادثة.',
                         style: TextStyle(fontSize: 13, color: AppColors.muted, height: 1.6),
                       ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.draw_outlined, color: AppColors.primary),
+                          const SizedBox(width: 8),
+                          const Text('السبورة', style: TextStyle(fontWeight: FontWeight.w700)),
+                          const Spacer(),
+                          IconButton(
+                            tooltip: 'السبورة بعرض الشاشة',
+                            icon: const Icon(Icons.open_in_full),
+                            onPressed: () => setState(() => _boardFull = true),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      WhiteboardView(controller: _board),
                     ],
                   ),
                 ),
