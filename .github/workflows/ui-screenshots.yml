@@ -158,11 +158,15 @@ jobs:
           }
           for who in "$UI_TEACHER_EMAIL" "$UI_STUDENT_EMAIL" "$UI_OWNER_EMAIL"; do
             T=$(token "$who")
-            if [ -n "$T" ]; then
-              curl -s -X POST "$SUPABASE_URL/rest/v1/rpc/ui_teardown_fixtures" \
-                -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{}'
-              echo
-              echo "teardown ran as $who"
-              break
+            [ -z "$T" ] && continue
+            OUT=$(curl -s -w '\n%{http_code}' -X POST "$SUPABASE_URL/rest/v1/rpc/ui_teardown_fixtures" \
+              -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{}')
+            CODE=$(printf '%s' "$OUT" | tail -n1)
+            BODY=$(printf '%s' "$OUT" | sed '$d')
+            echo "teardown as $who -> HTTP $CODE $BODY"
+            if [ "$CODE" = "204" ] || [ "$CODE" = "200" ]; then
+              exit 0
             fi
           done
+          echo "the fixtures were NOT deleted; they are still in the database" >&2
+          exit 1
