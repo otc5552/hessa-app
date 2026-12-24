@@ -279,7 +279,7 @@ class _GroupCard extends StatelessWidget {
               Text(starts == null ? '' : fmtDateTime(starts),
                   style: const TextStyle(fontSize: 12, color: AppColors.muted)),
               const Spacer(),
-              Text(egp((group['student_price_egp'] ?? 0) as num),
+              Text(egp(seatPrice(group)),
                   style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.primary)),
             ],
           ),
@@ -612,9 +612,13 @@ final groupDetailsProvider = FutureProvider.family<Map<String, dynamic>?, String
 /// fallback for a group whose stage row has no price at all - a screen must
 /// never print two different numbers for the same seat.
 num seatPrice(Map<String, dynamic>? group) {
-  final stage = group?['educational_stages'] as Map?;
-  final stagePrice = stage?['student_price_egp'] as num?;
-  return stagePrice ?? (group?['student_price_egp'] as num? ?? 0);
+  if (group == null) return 0;
+  // Two shapes reach this: the group row from lesson_groups, which carries the
+  // stage as a nested object, and a row of v_open_groups, which carries the
+  // stage price flat as stage_price_egp.
+  final stage = group['educational_stages'] as Map?;
+  final stagePrice = (stage?['student_price_egp'] as num?) ?? (group['stage_price_egp'] as num?);
+  return stagePrice ?? (group['student_price_egp'] as num? ?? 0);
 }
 
 /// The group's next lesson session, when it has one that has not ended.

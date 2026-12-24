@@ -131,7 +131,9 @@ class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
     // One source for the money: the seat price of the group's stage, which is
     // what the platform charges. The card, the amount field and the line under
     // the account number all read it, so they cannot disagree.
-    final priceNow = seatPrice((group.valueOrNull?['group'] as Map?)?.cast<String, dynamic>());
+    final groupNow = (group.valueOrNull?['group'] as Map?)?.cast<String, dynamic>();
+    final priceNow = seatPrice(groupNow);
+    final stageName = ((groupNow?['educational_stages'] as Map?)?['name_ar']) as String?;
 
     return Scaffold(
       appBar: AppBar(title: const Text('الدفع والتحويل')),
@@ -147,7 +149,7 @@ class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
               // title and "سعر المقعد: 0 ج.م", and left the amount field blank
               // on a screen whose whole job is telling the student how much to
               // transfer.
-              final g = (d?['group'] as Map?)?.cast<String, dynamic>();
+              final g = groupNow;
               if (_amount.text.isEmpty && priceNow > 0) {
                 _amount.text = priceNow.toStringAsFixed(0);
               }
@@ -196,8 +198,10 @@ class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
                     // the amount cannot disagree.
                     Text(
                       priceNow <= 0
-                          ? 'حوّل سعر المقعد على الرقم ده، وبعدها ارفع المبلغ ورقم المُرسل وصورة التحويل.'
-                          : 'حوّل ${egp(priceNow)} — سعر المقعد — على الرقم ده، وبعدها ارفع المبلغ ورقم المُرسل وصورة التحويل.',
+                          ? 'حوّل سعر مقعدك على الرقم ده، وبعدها اكتب الرقم اللي حوّلت منه وارفع صورة التحويل.'
+                          : 'عشان تحجز مقعدك حوّل ${egp(priceNow)} على الرقم ده'
+                              '${stageName == null ? '' : ' (سعر مقعد مرحلة $stageName)'}، '
+                              'وبعدها اكتب الرقم اللي حوّلت منه وارفع صورة التحويل.',
                       style: const TextStyle(fontSize: 12.5, color: AppColors.muted, height: 1.6),
                     ),
                   ],
@@ -311,7 +315,7 @@ class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
               child: _busy
                   ? const SizedBox(
                       height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Text('ابعت التحويل للمراجعة'),
+                  : const Text('تم التحويل'),
             ),
             const SizedBox(height: 10),
             const Text(

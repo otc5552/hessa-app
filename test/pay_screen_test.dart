@@ -58,6 +58,16 @@ void main() {
         reason: "the teacher's charge must not appear on a student's pay screen");
   });
 
+  test('seatPrice prefers the stage price in either shape', () {
+    // the group row, with the stage nested
+    expect(seatPrice({'student_price_egp': 999, 'educational_stages': {'student_price_egp': 110}}), 110);
+    // a row of v_open_groups, with the stage price flat
+    expect(seatPrice({'student_price_egp': 999, 'stage_price_egp': 100}), 100);
+    // a stage row with no price at all falls back to the group's own
+    expect(seatPrice({'student_price_egp': 120}), 120);
+    expect(seatPrice(null), 0);
+  });
+
   testWidgets('a different stage price moves both numbers together', (tester) async {
     await pumpPay(tester, 110, 999);
 
