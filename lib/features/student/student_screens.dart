@@ -453,7 +453,7 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
                     _Row(icon: Icons.person_outline, text: 'المعلم: $teacherName'),
                     _Row(icon: Icons.schedule, text: starts == null ? '' : fmtDateTime(starts)),
                     _Row(icon: Icons.timer_outlined, text: '${g['duration_minutes']} دقيقة'),
-                    _Row(icon: Icons.payments_outlined, text: 'سعر الطالب: ${egp((g['student_price_egp'] ?? 0) as num)}'),
+                    _Row(icon: Icons.payments_outlined, text: 'سعر الطالب: ${egp(seatPrice(g))}'),
                     const SizedBox(height: 10),
                     SeatsRow(booked: booked, cap: cap),
                     if ((g['description'] as String?)?.isNotEmpty == true) ...[
@@ -605,6 +605,17 @@ final groupDetailsProvider = FutureProvider.family<Map<String, dynamic>?, String
   final target = booking == null ? null : await repo.paymentTarget(id);
   return {'group': group, 'booking': booking, 'target': target};
 });
+
+/// What a seat costs: the price of the group's stage from educational_stages,
+/// which is the number the platform charges. The group's own student_price_egp
+/// is the older per-group price the teacher used to set, and it is only a
+/// fallback for a group whose stage row has no price at all - a screen must
+/// never print two different numbers for the same seat.
+num seatPrice(Map<String, dynamic>? group) {
+  final stage = group?['educational_stages'] as Map?;
+  final stagePrice = stage?['student_price_egp'] as num?;
+  return stagePrice ?? (group?['student_price_egp'] as num? ?? 0);
+}
 
 /// The group's next lesson session, when it has one that has not ended.
 final groupSessionProvider = FutureProvider.family<Map<String, dynamic>?, String>((ref, groupId) async {

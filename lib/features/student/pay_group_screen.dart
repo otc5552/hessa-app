@@ -8,7 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
 import '../../core/providers.dart';
 import '../../core/strings.dart';
 import '../../core/ui.dart';
-import 'student_screens.dart' show groupDetailsProvider;
+import 'student_screens.dart' show groupDetailsProvider, seatPrice;
 
 /// The platform's own receiving account. There is no such number in the
 /// platform settings; the row lives in `platform_receiving_accounts` and the
@@ -128,10 +128,10 @@ class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
     final group = ref.watch(groupDetailsProvider(widget.groupId));
     final account = ref.watch(receivingAccountProvider);
     final mine = ref.watch(myTransferForGroupProvider(widget.groupId));
-    // One source for the money: the group row. The card, the amount field and
-    // the instruction line under the account number all read this, so they
-    // cannot disagree with each other.
-    final priceNow = ((group.valueOrNull?['group'] as Map?)?['student_price_egp']) as num?;
+    // One source for the money: the seat price of the group's stage, which is
+    // what the platform charges. The card, the amount field and the line under
+    // the account number all read it, so they cannot disagree.
+    final priceNow = seatPrice((group.valueOrNull?['group'] as Map?)?.cast<String, dynamic>());
 
     return Scaffold(
       appBar: AppBar(title: const Text('الدفع والتحويل')),
@@ -148,7 +148,7 @@ class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
               // on a screen whose whole job is telling the student how much to
               // transfer.
               final g = (d?['group'] as Map?)?.cast<String, dynamic>();
-              if (_amount.text.isEmpty && priceNow != null) {
+              if (_amount.text.isEmpty && priceNow > 0) {
                 _amount.text = priceNow.toStringAsFixed(0);
               }
               return AppCard(
@@ -195,7 +195,7 @@ class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
                     // value the amount field is filled with - so the words and
                     // the amount cannot disagree.
                     Text(
-                      priceNow == null
+                      priceNow <= 0
                           ? 'حوّل سعر المقعد على الرقم ده، وبعدها ارفع المبلغ ورقم المُرسل وصورة التحويل.'
                           : 'حوّل ${egp(priceNow)} — سعر المقعد — على الرقم ده، وبعدها ارفع المبلغ ورقم المُرسل وصورة التحويل.',
                       style: const TextStyle(fontSize: 12.5, color: AppColors.muted, height: 1.6),

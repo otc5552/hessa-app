@@ -28,7 +28,8 @@ class StudentRepo {
     final rows = await db
         .from('lesson_groups')
         .select('id, title, description, status, starts_at, ends_at, duration_minutes, student_price_egp, '
-            'max_students, booked_seats, teacher_id, subjects(name_ar), educational_stages(name_ar), '
+            'max_students, booked_seats, teacher_id, subjects(name_ar), '
+            'educational_stages(name_ar, student_price_egp), '
             'grades(name_ar), teacher_profiles(profiles!teacher_profiles_user_id_fkey(full_name))')
         .eq('id', id)
         .limit(1);
