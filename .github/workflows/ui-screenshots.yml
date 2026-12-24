@@ -26,12 +26,13 @@ jobs:
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-      UI_STUDENT_EMAIL: ${{ secrets.UI_STUDENT_EMAIL }}
-      UI_STUDENT_PASSWORD: ${{ secrets.UI_STUDENT_PASSWORD }}
-      UI_TEACHER_EMAIL: ${{ secrets.UI_TEACHER_EMAIL }}
-      UI_TEACHER_PASSWORD: ${{ secrets.UI_TEACHER_PASSWORD }}
-      UI_OWNER_EMAIL: ${{ secrets.UI_OWNER_EMAIL }}
-      UI_OWNER_PASSWORD: ${{ secrets.UI_OWNER_PASSWORD }}
+      # Throwaway fixtures, created by this run and deleted by it. They live on
+      # the hessa.test domain so the teardown can find every one of them, and
+      # nothing here is a secret: the accounts do not exist between runs.
+      UI_STUDENT_EMAIL: ui.student@hessa.test
+      UI_TEACHER_EMAIL: ui.teacher@hessa.test
+      UI_OWNER_EMAIL: ui.owner@hessa.test
+      UI_FIXTURE_PASSWORD: HessaUITest-2026x
     steps:
       - uses: actions/checkout@v4
 
@@ -56,6 +57,36 @@ jobs:
           cache: true
 
       - run: flutter pub get
+
+      # The platform's rule is no seeded accounts, so this run makes what it
+      # needs and the last step deletes it. The rows are created by
+      # ui_seed_fixtures(), which refuses any caller outside hessa.test.
+      - name: Create the fixtures
+        run: |
+          set -euo pipefail
+          signup() {
+            curl -s -o /dev/null -X POST "$SUPABASE_URL/auth/v1/signup" \
+              -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" \
+              -d "{\"email\":\"$1\",\"password\":\"$UI_FIXTURE_PASSWORD\"}" || true
+          }
+          token() {
+            curl -s -X POST "$SUPABASE_URL/auth/v1/token?grant_type=password" \
+              -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" \
+              -d "{\"email\":\"$1\",\"password\":\"$UI_FIXTURE_PASSWORD\"}" | jq -r '.access_token // empty'
+          }
+          signup "$UI_STUDENT_EMAIL"
+          signup "$UI_TEACHER_EMAIL"
+          signup "$UI_OWNER_EMAIL"
+          T=$(token "$UI_TEACHER_EMAIL")
+          if [ -z "$T" ]; then echo "could not sign in the fixture teacher" >&2; exit 1; fi
+          curl -s -X POST "$SUPABASE_URL/rest/v1/rpc/ui_seed_fixtures" \
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+            -d "{\"p_student_email\":\"$UI_STUDENT_EMAIL\",\"p_teacher_email\":\"$UI_TEACHER_EMAIL\"}"
+          echo
+          curl -s -X POST "$SUPABASE_URL/rest/v1/rpc/ui_seed_owner" \
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+            -d "{\"p_owner_email\":\"$UI_OWNER_EMAIL\"}"
+          echo
 
       - name: Machine
         run: |
@@ -113,3 +144,25 @@ jobs:
           name: hessa-screens
           path: build/screenshots/
           if-no-files-found: warn
+
+      # Runs even when the emulator step failed, so a broken run cannot leave a
+      # test account or a test group in the live database.
+      - name: Delete the fixtures
+        if: always()
+        run: |
+          set -uo pipefail
+          token() {
+            curl -s -X POST "$SUPABASE_URL/auth/v1/token?grant_type=password" \
+              -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" \
+              -d "{\"email\":\"$1\",\"password\":\"$UI_FIXTURE_PASSWORD\"}" | jq -r '.access_token // empty'
+          }
+          for who in "$UI_TEACHER_EMAIL" "$UI_STUDENT_EMAIL" "$UI_OWNER_EMAIL"; do
+            T=$(token "$who")
+            if [ -n "$T" ]; then
+              curl -s -X POST "$SUPABASE_URL/rest/v1/rpc/ui_teardown_fixtures" \
+                -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{}'
+              echo
+              echo "teardown ran as $who"
+              break
+            fi
+          done

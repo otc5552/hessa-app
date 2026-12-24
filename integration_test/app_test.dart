@@ -1,53 +1,176 @@
-// End-to-end run of the real app against a real backend, on an emulator.
-// Every screenshot it takes is uploaded by .github/workflows/ui-screenshots.yml.
+// End-to-end run of the real app against the real backend, on an emulator.
 //
-// It uses the seeded accounts from the backend it is pointed at; when the
-// backend has no seed data the test still exercises signup and reports what it
-// could not verify instead of pretending.
+// It signs in as the two fixture accounts the workflow creates for this run,
+// walks the screens worth looking at, and saves one screenshot per screen.
+// The fixtures are deleted by the workflow's teardown step, which runs even
+// when this test fails, so no test account is ever left behind.
+//
+// Every step is guarded: a screen that cannot be reached records what it saw
+// and carries on, so one missing button does not throw away the other shots.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
 import 'package:hessa_app/main.dart' as app;
 
+const studentEmail = String.fromEnvironment('UI_STUDENT_EMAIL');
+const studentPassword = String.fromEnvironment('UI_STUDENT_PASSWORD');
+const ownerEmail = String.fromEnvironment('UI_OWNER_EMAIL');
+const ownerPassword = String.fromEnvironment('UI_OWNER_PASSWORD');
+
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   Future<void> snap(String name) async {
     await binding.takeScreenshot(name);
+    debugPrint('SHOT $name');
   }
 
-  Future<void> settle(WidgetTester tester, [int ms = 2500]) async {
-    await tester.pumpAndSettle(const Duration(milliseconds: 300));
+  Future<void> settle(WidgetTester tester, [int ms = 1500]) async {
+    await tester.pumpAndSettle(const Duration(milliseconds: 200));
     await Future<void>.delayed(Duration(milliseconds: ms));
-    await tester.pumpAndSettle(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle(const Duration(milliseconds: 200));
   }
 
-  testWidgets('role screen, signup, then the signed-in app', (tester) async {
+  Future<bool> tapText(WidgetTester tester, String text, {bool last = false}) async {
+    final f = find.text(text);
+    if (f.evaluate().isEmpty) {
+      debugPrint('MISS "$text"');
+      return false;
+    }
+    await tester.tap(last ? f.last : f.first);
+    await settle(tester);
+    return true;
+  }
+
+  Future<bool> tapIcon(WidgetTester tester, IconData icon) async {
+    final f = find.byIcon(icon);
+    if (f.evaluate().isEmpty) {
+      debugPrint('MISS icon $icon');
+      return false;
+    }
+    await tester.tap(f.first);
+    await settle(tester);
+    return true;
+  }
+
+  Future<void> signIn(WidgetTester tester, String email, String password) async {
+    // The welcome screen is the app's first page; its second door is login.
+    await tapText(tester, 'تسجيل الدخول', last: true);
+    final fields = find.byType(TextFormField);
+    if (fields.evaluate().length >= 2) {
+      await tester.enterText(fields.at(0), email);
+      await tester.enterText(fields.at(1), password);
+      await settle(tester, 400);
+      await tester.tap(find.widgetWithText(FilledButton, 'تسجيل الدخول').first);
+      await settle(tester, 5000);
+    } else {
+      debugPrint('MISS login form');
+    }
+  }
+
+  Future<void> signOut(WidgetTester tester) async {
+    await tapIcon(tester, Icons.person_outline);
+    await settle(tester);
+    final logout = find.text('تسجيل الخروج');
+    if (logout.evaluate().isNotEmpty) {
+      await tester.tap(logout.first);
+      await settle(tester, 2500);
+    } else {
+      debugPrint('MISS logout');
+    }
+  }
+
+  testWidgets('screens: login, student, group, pay, owner, reports, whiteboard', (tester) async {
     app.main();
-    await settle(tester, 4000);
-    expect(find.text('أنت مين؟'), findsOneWidget);
-    await snap('01-role');
-
-    // teacher signup
-    await tester.tap(find.text('أنا معلم'));
-    await settle(tester, 1500);
-    final stamp = DateTime.now().millisecondsSinceEpoch;
-    await tester.enterText(find.byType(TextFormField).at(0), 'أحمد سمير');
-    await tester.enterText(find.byType(TextFormField).at(1), '01234567890');
-    await tester.enterText(find.byType(TextFormField).at(2), 'ahmed$stamp@hessa.test');
-    await tester.enterText(find.byType(TextFormField).at(3), 'hessa12345');
-    await settle(tester, 500);
-    await snap('02-signup-filled');
-
-    await tester.tap(find.widgetWithText(FilledButton, 'إنشاء حساب'));
     await settle(tester, 5000);
-    await snap('03-after-signup');
 
-    // signed-in surfaces, driven through the app itself (no session injection)
-    // the seeded student, if the backend has one
-    await tester.tap(find.byIcon(Icons.person_outline).first);
-    await settle(tester, 1500);
-    await snap('04-profile');
+    // 1. The first screen and the login form.
+    await snap('01-welcome');
+    await tapText(tester, 'تسجيل الدخول', last: true);
+    await snap('02-login');
+
+    // 2. Student home.
+    final fields = find.byType(TextFormField);
+    if (fields.evaluate().length >= 2) {
+      await tester.enterText(fields.at(0), studentEmail);
+      await tester.enterText(fields.at(1), studentPassword);
+      await settle(tester, 400);
+      await tester.tap(find.widgetWithText(FilledButton, 'تسجيل الدخول').first);
+      await settle(tester, 6000);
+    }
+    await snap('03-student-home');
+
+    // 3. A group with the pay button.
+    final openGroup = find.text('مراجعة رياضيات — الصف الأول');
+    if (openGroup.evaluate().isNotEmpty) {
+      await tester.tap(openGroup.first);
+      await settle(tester, 3000);
+      await snap('04-group');
+      // 4. The pay screen, which carries the platform's receiving number.
+      final payButton = find.text('احجز مقعد');
+      if (payButton.evaluate().isNotEmpty) {
+        await tester.tap(payButton.first);
+        await settle(tester, 3000);
+        await snap('05-pay');
+        await tester.pageBack();
+        await settle(tester, 1500);
+      } else {
+        debugPrint('MISS pay button');
+      }
+      await tester.pageBack();
+      await settle(tester, 1500);
+    } else {
+      debugPrint('MISS open group card');
+    }
+
+    // 5. The reports form, from the profile.
+    await tapIcon(tester, Icons.person_outline);
+    await settle(tester);
+    await snap('06-profile');
+    if (await tapText(tester, 'بلاغ عن مشكلة')) {
+      await settle(tester, 2000);
+      await snap('07-report-form');
+      await tester.pageBack();
+      await settle(tester, 1200);
+    }
+
+    // 6. The lesson screen and its whiteboard, from the bookings list.
+    await signOut(tester);
+    await settle(tester, 2000);
+    await signIn(tester, studentEmail, studentPassword);
+    await settle(tester, 3000);
+    if (await tapIcon(tester, Icons.event_note_outlined)) {
+      await settle(tester, 2500);
+      await snap('08-bookings');
+      final booking = find.text('تأسيس عربي — مجموعة مغلقة');
+      if (booking.evaluate().isNotEmpty) {
+        await tester.tap(booking.first);
+        await settle(tester, 3000);
+        await snap('09-lesson');
+        // The whiteboard is on the lesson screen; the toggle widens it.
+        if (await tapIcon(tester, Icons.open_in_full)) {
+          await settle(tester, 1500);
+          await snap('10-whiteboard-full');
+        }
+      } else {
+        debugPrint('MISS booked group');
+      }
+    }
+
+    // 7. The owner's console: transfers, then the reports queue.
+    await signOut(tester);
+    await settle(tester, 2000);
+    await signIn(tester, ownerEmail, ownerPassword);
+    await settle(tester, 4000);
+    await snap('11-owner');
+    if (await tapText(tester, 'التحويلات')) {
+      await settle(tester, 2500);
+      await snap('12-owner-transfers');
+    }
+    if (await tapText(tester, 'البلاغات')) {
+      await settle(tester, 2500);
+      await snap('13-owner-reports');
+    }
   });
 }
