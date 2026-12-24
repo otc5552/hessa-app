@@ -125,6 +125,10 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final content = Padding(padding: padding, child: child);
+    // A Container with a decoration is not a Material, so a ListTile inside it
+    // (the profile menu, the documents list) paints its background and its ink
+    // on nothing and Flutter asserts that they may be invisible. The Material
+    // below gives those tiles a surface without changing how the card looks.
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
@@ -132,7 +136,14 @@ class AppCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.line),
       ),
-      child: onTap == null ? content : InkWell(borderRadius: BorderRadius.circular(16), onTap: onTap, child: content),
+      child: Material(
+        type: MaterialType.transparency,
+        clipBehavior: Clip.antiAlias,
+        borderRadius: BorderRadius.circular(16),
+        child: onTap == null
+            ? content
+            : InkWell(borderRadius: BorderRadius.circular(16), onTap: onTap, child: content),
+      ),
     );
   }
 }
