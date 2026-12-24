@@ -52,9 +52,16 @@ begin
     (v_teacher, '01000000002', p_teacher_email)
   on conflict do nothing;
 
+  -- The signup trigger creates a student_profiles row with a default stage, so
+  -- the conflict branch has to carry the stage and grade too: without them the
+  -- fixture student kept the default stage and its home header disagreed with
+  -- the groups underneath it.
   insert into public.student_profiles (user_id, stage_id, grade_id, onboarding_completed)
   values (v_student, v_stage, v_grade, true)
-  on conflict (user_id) do update set onboarding_completed = true;
+  on conflict (user_id) do update set
+    stage_id = excluded.stage_id,
+    grade_id = excluded.grade_id,
+    onboarding_completed = true;
 
   insert into public.teacher_profiles (user_id, status, specialty_id, years_experience, bio, is_accepting_students)
   values (v_teacher, 'approved', v_spec, 6, 'مدرس رياضيات للمرحلة الابتدائية.', true)
