@@ -85,6 +85,12 @@ void main() {
     app.main();
     await settle(tester, 5000);
 
+    // Android will not hand over a screenshot of the Flutter surface until it
+    // has been converted to an image once; without this every takeScreenshot
+    // throws "Call convertFlutterSurfaceToImage() before taking a screenshot".
+    await binding.convertFlutterSurfaceToImage();
+    await tester.pumpAndSettle();
+
     // 1. The first screen and the login form.
     await snap('01-welcome');
     await tapText(tester, 'تسجيل الدخول', last: true);
