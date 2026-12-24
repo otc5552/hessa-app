@@ -118,6 +118,9 @@ begin
   select coalesce(array_agg(id), array[]::uuid[]) into v_ids
     from auth.users where email like '%@hessa.test';
 
+  -- The audit trail keeps its own reference to the account, so it has to go
+  -- first or the profile delete is refused with 23503.
+  delete from public.financial_audit_logs where actor_id = any(v_ids) or entity_id = any(v_ids);
   delete from public.lesson_reports where reporter_id = any(v_ids) or subject_id = any(v_ids);
   delete from public.lesson_sessions
    where group_id in (select id from public.lesson_groups where teacher_id = any(v_ids));
