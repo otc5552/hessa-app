@@ -38,6 +38,10 @@ jobs:
       UI_STUDENT_EMAIL: ui.student@hessa.test
       UI_TEACHER_EMAIL: ui.teacher@hessa.test
       UI_OWNER_EMAIL: ui.owner@hessa.test
+      # One password, passed to the app as the three per-role defines below.
+      # Before this the build read UI_STUDENT_PASSWORD and friends, which were
+      # never set, so the app signed in with an empty password and every run
+      # died on "invalid login credentials" after two screenshots.
       UI_FIXTURE_PASSWORD: HessaUITest-2026x
     steps:
       - uses: actions/checkout@v4
@@ -119,11 +123,11 @@ jobs:
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
             --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
             --dart-define=UI_STUDENT_EMAIL="$UI_STUDENT_EMAIL" \
-            --dart-define=UI_STUDENT_PASSWORD="$UI_STUDENT_PASSWORD" \
+            --dart-define=UI_STUDENT_PASSWORD="$UI_FIXTURE_PASSWORD" \
             --dart-define=UI_TEACHER_EMAIL="$UI_TEACHER_EMAIL" \
-            --dart-define=UI_TEACHER_PASSWORD="$UI_TEACHER_PASSWORD" \
+            --dart-define=UI_TEACHER_PASSWORD="$UI_FIXTURE_PASSWORD" \
             --dart-define=UI_OWNER_EMAIL="$UI_OWNER_EMAIL" \
-            --dart-define=UI_OWNER_PASSWORD="$UI_OWNER_PASSWORD"
+            --dart-define=UI_OWNER_PASSWORD="$UI_FIXTURE_PASSWORD"
           ls -l build/app/outputs/flutter-apk/app-debug.apk
 
       - name: Enable KVM

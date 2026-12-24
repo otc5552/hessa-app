@@ -76,6 +76,10 @@ void main() {
   // client the app itself uses produces the identical session and lets the walk
   // reach the screens behind it. The login screen is still photographed.
   Future<void> signIn(WidgetTester tester, String email, String password) async {
+    if (email.isEmpty || password.isEmpty) {
+      throw StateError(
+          'the fixture email or password is empty: the --dart-define values were not passed to the APK build');
+    }
     await Supabase.instance.client.auth.signInWithPassword(email: email, password: password);
     await settle(tester, 3500);
   }
