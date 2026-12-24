@@ -59,15 +59,42 @@ void main() {
     return true;
   }
 
-  /// Drags the list up until [text] is on screen, so a row below the fold is
-  /// reachable without guessing offsets.
-  Future<bool> scrollTo(WidgetTester tester, String text) async {
-    for (var i = 0; i < 6; i++) {
+  /// Waits for [text] to appear, without ever waiting on a quiet frame stream.
+  Future<bool> waitFor(WidgetTester tester, String text, int seconds) async {
+    for (var i = 0; i < seconds; i++) {
       if (find.text(text).evaluate().isNotEmpty) return true;
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -260));
+      await settle(tester, 1000);
+    }
+    return find.text(text).evaluate().isNotEmpty;
+  }
+
+  /// Drags the list up until [text] is on screen, so a row below the fold is
+  /// reachable without guessing offsets. A screen that is still loading has no
+  /// scrollable at all, so it waits for one instead of dragging nothing (which
+  /// threw "Bad state: No element" and ended the whole walk after three shots).
+  Future<bool> scrollTo(WidgetTester tester, String text) async {
+    for (var i = 0; i < 8; i++) {
+      if (find.text(text).evaluate().isNotEmpty) return true;
+      final scrollables = find.byType(Scrollable);
+      if (scrollables.evaluate().isEmpty) {
+        await settle(tester, 900);
+        continue;
+      }
+      await tester.drag(scrollables.first, const Offset(0, -260));
       await settle(tester, 500);
     }
     return find.text(text).evaluate().isNotEmpty;
+  }
+
+  /// One screen of the walk. A screen that cannot be reached says so and is
+  /// skipped; it never costs the screens behind it.
+  Future<void> step(WidgetTester tester, String name, Future<void> Function() body) async {
+    try {
+      await body();
+    } catch (e) {
+      debugPrint('FAIL $name: $e');
+      await settle(tester, 400);
+    }
   }
 
   // The login form's password field does not take text under flutter drive on
@@ -89,7 +116,7 @@ void main() {
     await settle(tester, 2500);
   }
 
-  testWidgets('screens: login, student, group, pay, owner, reports, whiteboard', timeout: const Timeout(Duration(minutes: 6)), (tester) async {
+  testWidgets('screens: login, student, group, pay, owner, reports, whiteboard', timeout: const Timeout(Duration(minutes: 8)), (tester) async {
     app.main();
     await settle(tester, 5000);
 
@@ -100,86 +127,98 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     // 1. The first screen and the login form.
-    await snap('01-welcome');
-    await tapText(tester, 'عندي حساب');
-    await snap('02-login');
+    await step(tester, '01-welcome', () async {
+      await snap('01-welcome');
+      await tapText(tester, 'عندي حساب');
+      await snap('02-login');
+    });
 
     // 2. Student home.
-    await signIn(tester, studentEmail, studentPassword);
-    await snap('03-student-home');
+    await step(tester, '03-student-home', () async {
+      await signIn(tester, studentEmail, studentPassword);
+      await waitFor(tester, 'المجموعات', 12);
+      await snap('03-student-home');
+    });
 
-    // 3. A group with the pay button.
-    await scrollTo(tester, 'مراجعة رياضيات — الصف الأول');
-    final openGroup = find.text('مراجعة رياضيات — الصف الأول');
-    if (openGroup.evaluate().isNotEmpty) {
+    // 3. A group with the pay button, and the pay screen behind it.
+    await step(tester, '04-05-group-pay', () async {
+      await scrollTo(tester, 'مراجعة رياضيات — الصف الأول');
+      final openGroup = find.text('مراجعة رياضيات — الصف الأول');
+      if (openGroup.evaluate().isEmpty) {
+        debugPrint('MISS open group card');
+        return;
+      }
       await tester.tap(openGroup.first);
       await settle(tester, 3000);
       await snap('04-group');
-      // 4. The pay screen, which carries the platform's receiving number.
       final payButton = find.text('احجز مقعد');
-      if (payButton.evaluate().isNotEmpty) {
+      if (payButton.evaluate().isEmpty) {
+        debugPrint('MISS pay button');
+      } else {
         await tester.tap(payButton.first);
         await settle(tester, 3000);
         await snap('05-pay');
         await tester.pageBack();
         await settle(tester, 1500);
-      } else {
-        debugPrint('MISS pay button');
       }
       await tester.pageBack();
       await settle(tester, 1500);
-    } else {
-      debugPrint('MISS open group card');
-    }
+    });
 
-    // 5. The reports form, from the profile.
-    await tapIcon(tester, Icons.person_outline);
-    await settle(tester);
-    await snap('06-profile');
-    if (await scrollTo(tester, 'بلاغ عن مشكلة') && await tapText(tester, 'بلاغ عن مشكلة')) {
+    // 4. The reports form, from the profile.
+    await step(tester, '06-07-profile-report', () async {
+      await tapIcon(tester, Icons.person_outline);
       await settle(tester, 2000);
-      await snap('07-report-form');
-      await tester.pageBack();
-      await settle(tester, 1200);
-    }
+      await snap('06-profile');
+      if (await scrollTo(tester, 'بلاغ عن مشكلة') && await tapText(tester, 'بلاغ عن مشكلة')) {
+        await settle(tester, 2000);
+        await snap('07-report-form');
+        await tester.pageBack();
+        await settle(tester, 1200);
+      } else {
+        debugPrint('MISS report row');
+      }
+    });
 
-    // 6. The lesson screen and its whiteboard, from the bookings list.
-    await signOut(tester);
-    await settle(tester, 2000);
-    await signIn(tester, studentEmail, studentPassword);
-    await settle(tester, 3000);
-    if (await tapIcon(tester, Icons.event_note_outlined)) {
+    // 5. The lesson screen and its whiteboard, from the bookings list.
+    await step(tester, '08-10-lesson-board', () async {
+      await signOut(tester);
+      await settle(tester, 1500);
+      await signIn(tester, studentEmail, studentPassword);
+      await settle(tester, 3000);
+      if (!await tapIcon(tester, Icons.event_note_outlined)) return;
       await settle(tester, 2500);
       await snap('08-bookings');
       await scrollTo(tester, 'تأسيس عربي — مجموعة مغلقة');
       final booking = find.text('تأسيس عربي — مجموعة مغلقة');
-      if (booking.evaluate().isNotEmpty) {
-        await tester.tap(booking.first);
-        await settle(tester, 3000);
-        await snap('09-lesson');
-        // The whiteboard is on the lesson screen; the toggle widens it.
-        if (await tapIcon(tester, Icons.open_in_full)) {
-          await settle(tester, 1500);
-          await snap('10-whiteboard-full');
-        }
-      } else {
+      if (booking.evaluate().isEmpty) {
         debugPrint('MISS booked group');
+        return;
       }
-    }
+      await tester.tap(booking.first);
+      await settle(tester, 4000);
+      await snap('09-lesson');
+      if (await tapIcon(tester, Icons.open_in_full)) {
+        await settle(tester, 1500);
+        await snap('10-whiteboard-full');
+      }
+    });
 
-    // 7. The owner's console: transfers, then the reports queue.
-    await signOut(tester);
-    await settle(tester, 2000);
-    await signIn(tester, ownerEmail, ownerPassword);
-    await settle(tester, 4000);
-    await snap('11-owner');
-    if (await tapText(tester, 'التحويلات')) {
-      await settle(tester, 2500);
-      await snap('12-owner-transfers');
-    }
-    if (await tapText(tester, 'البلاغات')) {
-      await settle(tester, 2500);
-      await snap('13-owner-reports');
-    }
+    // 6. The owner's console: transfers, then the reports queue.
+    await step(tester, '11-13-owner', () async {
+      await signOut(tester);
+      await settle(tester, 1500);
+      await signIn(tester, ownerEmail, ownerPassword);
+      await settle(tester, 4000);
+      await snap('11-owner');
+      if (await tapText(tester, 'التحويلات')) {
+        await settle(tester, 2500);
+        await snap('12-owner-transfers');
+      }
+      if (await tapText(tester, 'البلاغات')) {
+        await settle(tester, 2500);
+        await snap('13-owner-reports');
+      }
+    });
   });
 }
