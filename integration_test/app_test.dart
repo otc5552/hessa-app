@@ -58,17 +58,42 @@ void main() {
     return true;
   }
 
+  /// Drags the list up until [text] is on screen, so a row below the fold is
+  /// reachable without guessing offsets.
+  Future<bool> scrollTo(WidgetTester tester, String text) async {
+    for (var i = 0; i < 6; i++) {
+      if (find.text(text).evaluate().isNotEmpty) return true;
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -260));
+      await settle(tester, 500);
+    }
+    return find.text(text).evaluate().isNotEmpty;
+  }
+
   Future<void> signIn(WidgetTester tester, String email, String password) async {
     // The welcome screen is the app's first page; its second door is
     // "عندي حساب", and the login screen's own submit button is "تسجيل الدخول".
     await tapText(tester, 'عندي حساب');
     final fields = find.byType(TextFormField);
     if (fields.evaluate().length >= 2) {
+      // Tap each field first: enterText alone left the password box empty and
+      // the app then answered "wrong email or password".
+      await tester.tap(fields.at(0));
+      await tester.pump(const Duration(milliseconds: 200));
       await tester.enterText(fields.at(0), email);
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(fields.at(1));
+      await tester.pump(const Duration(milliseconds: 200));
       await tester.enterText(fields.at(1), password);
-      await settle(tester, 400);
-      await tester.tap(find.widgetWithText(FilledButton, 'تسجيل الدخول').first);
-      await settle(tester, 5000);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester, 600);
+      final submit = find.widgetWithText(FilledButton, 'تسجيل الدخول');
+      if (submit.evaluate().isNotEmpty) {
+        await tester.tap(submit.first);
+      } else {
+        debugPrint('MISS login submit');
+      }
+      await settle(tester, 6000);
     } else {
       debugPrint('MISS login form');
     }
@@ -77,6 +102,7 @@ void main() {
   Future<void> signOut(WidgetTester tester) async {
     await tapIcon(tester, Icons.person_outline);
     await settle(tester);
+    await scrollTo(tester, 'تسجيل الخروج');
     final logout = find.text('تسجيل الخروج');
     if (logout.evaluate().isNotEmpty) {
       await tester.tap(logout.first);
@@ -102,17 +128,11 @@ void main() {
     await snap('02-login');
 
     // 2. Student home.
-    final fields = find.byType(TextFormField);
-    if (fields.evaluate().length >= 2) {
-      await tester.enterText(fields.at(0), studentEmail);
-      await tester.enterText(fields.at(1), studentPassword);
-      await settle(tester, 400);
-      await tester.tap(find.widgetWithText(FilledButton, 'تسجيل الدخول').first);
-      await settle(tester, 6000);
-    }
+    await signIn(tester, studentEmail, studentPassword);
     await snap('03-student-home');
 
     // 3. A group with the pay button.
+    await scrollTo(tester, 'مراجعة رياضيات — الصف الأول');
     final openGroup = find.text('مراجعة رياضيات — الصف الأول');
     if (openGroup.evaluate().isNotEmpty) {
       await tester.tap(openGroup.first);
@@ -139,7 +159,7 @@ void main() {
     await tapIcon(tester, Icons.person_outline);
     await settle(tester);
     await snap('06-profile');
-    if (await tapText(tester, 'بلاغ عن مشكلة')) {
+    if (await scrollTo(tester, 'بلاغ عن مشكلة') && await tapText(tester, 'بلاغ عن مشكلة')) {
       await settle(tester, 2000);
       await snap('07-report-form');
       await tester.pageBack();
@@ -154,6 +174,7 @@ void main() {
     if (await tapIcon(tester, Icons.event_note_outlined)) {
       await settle(tester, 2500);
       await snap('08-bookings');
+      await scrollTo(tester, 'تأسيس عربي — مجموعة مغلقة');
       final booking = find.text('تأسيس عربي — مجموعة مغلقة');
       if (booking.evaluate().isNotEmpty) {
         await tester.tap(booking.first);
