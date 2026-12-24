@@ -116,6 +116,13 @@ void main() {
     await settle(tester, 2500);
   }
 
+  /// Android's own back. pageBack() looks for a back button on screen and
+  /// throws when a screen shows two of them, which ended a whole step.
+  Future<void> goBack(WidgetTester tester) async {
+    await tester.binding.handlePopRoute();
+    await settle(tester, 1200);
+  }
+
   testWidgets('screens: login, student, group, pay, owner, reports, whiteboard', timeout: const Timeout(Duration(minutes: 8)), (tester) async {
     app.main();
     await settle(tester, 5000);
@@ -148,7 +155,11 @@ void main() {
     // 2. Student home.
     await step(tester, '03-student-home', () async {
       await signIn(tester, studentEmail, studentPassword);
-      await waitFor(tester, 'المجموعات', 12);
+      // The header shows up before the lists do, and on the emulator the two
+      // queries behind the home take several seconds: wait for the seeded
+      // group card itself, so the shot is the home and not a spinner.
+      final ready = await waitFor(tester, 'مراجعة رياضيات — الصف الأول', 40);
+      debugPrint(ready ? 'OK student home' : 'FAIL student home did not load');
       await snap('03-student-home');
     });
 
@@ -161,36 +172,40 @@ void main() {
         return;
       }
       await tester.tap(openGroup.first);
-      await settle(tester, 3000);
+      // The details screen is another round trip: wait for the pay bar, or the
+      // shot is the spinner behind it.
+      final details = await waitFor(tester, 'احجز مقعد', 25);
+      debugPrint(details ? 'OK group details' : 'FAIL group details did not load');
       await snap('04-group');
       final payButton = find.text('احجز مقعد');
       if (payButton.evaluate().isEmpty) {
         debugPrint('MISS pay button');
       } else {
         await tester.tap(payButton.first);
-        await settle(tester, 3000);
+        final onPay = await waitFor(tester, 'الدفع والتحويل', 20);
         // Proof, in the log, that the tap reached the button: the pay screen
-        // has its own title and the platform's receiving number on it.
-        final onPay = find.text('الدفع والتحويل').evaluate().isNotEmpty;
+        // has its own title. The price and the platform's account are two more
+        // queries, so wait for the price line before the shot.
+        await waitFor(tester, 'سعر المقعد', 20);
+        await settle(tester, 1500);
         debugPrint(onPay ? 'OK pay screen' : 'FAIL pay screen did not open');
         await snap('05-pay');
-        await tester.pageBack();
-        await settle(tester, 1500);
+        await goBack(tester);
       }
-      await tester.pageBack();
-      await settle(tester, 1500);
+      await goBack(tester);
     });
 
     // 4. The reports form, from the profile.
     await step(tester, '06-07-profile-report', () async {
       await tapIcon(tester, Icons.person_outline);
       await settle(tester, 2000);
+      // The profile is a query behind a spinner as well.
+      await waitFor(tester, 'بلاغ عن مشكلة', 25);
       await snap('06-profile');
       if (await scrollTo(tester, 'بلاغ عن مشكلة') && await tapText(tester, 'بلاغ عن مشكلة')) {
         await settle(tester, 2000);
         await snap('07-report-form');
-        await tester.pageBack();
-        await settle(tester, 1200);
+        await goBack(tester);
       } else {
         debugPrint('MISS report row');
       }
@@ -201,23 +216,45 @@ void main() {
       await signOut(tester);
       await settle(tester, 1500);
       await signIn(tester, studentEmail, studentPassword);
-      await settle(tester, 3000);
+      if (!await waitFor(tester, 'مراجعة رياضيات — الصف الأول', 40)) {
+        debugPrint('MISS student home after the second sign-in');
+        return;
+      }
       if (!await tapIcon(tester, Icons.event_note_outlined)) return;
-      await settle(tester, 2500);
+      final listed = await waitFor(tester, 'تأسيس عربي — مجموعة مغلقة', 25);
+      debugPrint(listed ? 'OK bookings list' : 'FAIL bookings list did not load');
       await snap('08-bookings');
-      await scrollTo(tester, 'تأسيس عربي — مجموعة مغلقة');
       final booking = find.text('تأسيس عربي — مجموعة مغلقة');
       if (booking.evaluate().isEmpty) {
         debugPrint('MISS booked group');
         return;
       }
       await tester.tap(booking.first);
-      await settle(tester, 4000);
+      await settle(tester, 2000);
+      // A booking card opens the group, and the lesson is the button there.
+      await waitFor(tester, 'ادخل الحصة', 25);
+      // The button sits under the booking card, so bring it into view before
+      // tapping it: a widget below the fold fails the tap, not the finder.
+      final join = await scrollTo(tester, 'ادخل الحصة');
+      if (!join) {
+        debugPrint('MISS join lesson button');
+        await snap('09-group-booked');
+        await goBack(tester);
+        return;
+      }
+      await tapText(tester, 'ادخل الحصة');
+      final inLesson = await waitFor(tester, 'السبورة', 30);
+      debugPrint(inLesson ? 'OK lesson screen' : 'FAIL lesson screen did not open');
+      await settle(tester, 2000);
       await snap('09-lesson');
       if (await tapIcon(tester, Icons.open_in_full)) {
         await settle(tester, 1500);
         await snap('10-whiteboard-full');
+      } else {
+        debugPrint('MISS whiteboard expand');
       }
+      await goBack(tester);
+      await goBack(tester);
     });
 
     // 6. The owner's console: transfers, then the reports queue.

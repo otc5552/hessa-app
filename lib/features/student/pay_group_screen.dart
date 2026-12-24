@@ -137,7 +137,13 @@ class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
           group.when(
             loading: () => const AppCard(child: LinearProgressIndicator()),
             error: (e, _) => AppCard(child: ErrorView(message: friendlyError(e))),
-            data: (g) {
+            data: (d) {
+              // groupDetailsProvider answers {group, booking, target}. Reading
+              // the price off the top level gave every pay screen an empty
+              // title and "سعر المقعد: 0 ج.م", and left the amount field blank
+              // on a screen whose whole job is telling the student how much to
+              // transfer.
+              final g = (d?['group'] as Map?)?.cast<String, dynamic>();
               final price = g?['student_price_egp'] as num?;
               if (_amount.text.isEmpty && price != null) {
                 _amount.text = price.toStringAsFixed(0);

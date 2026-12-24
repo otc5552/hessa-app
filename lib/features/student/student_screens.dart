@@ -505,6 +505,7 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
                   ),
                 ),
               ],
+              if (booking != null) _LessonEntry(groupId: widget.groupId),
               if (_error != null) ...[
                 const SizedBox(height: 12),
                 ErrorView(message: _error!),
@@ -604,6 +605,45 @@ final groupDetailsProvider = FutureProvider.family<Map<String, dynamic>?, String
   final target = booking == null ? null : await repo.paymentTarget(id);
   return {'group': group, 'booking': booking, 'target': target};
 });
+
+/// The group's next lesson session, when it has one that has not ended.
+final groupSessionProvider = FutureProvider.family<Map<String, dynamic>?, String>((ref, groupId) async {
+  final db = ref.watch(supabaseProvider);
+  final rows = await db
+      .from('lesson_sessions')
+      .select('id, status, scheduled_start')
+      .eq('group_id', groupId)
+      .not('status', 'in', '(ended,cancelled)')
+      .order('scheduled_start', ascending: false)
+      .limit(1);
+  return rows.isEmpty ? null : Map<String, dynamic>.from(rows.first);
+});
+
+/// "ادخل الحصة": the way into the live lesson and its whiteboard.
+///
+/// The call screen and the board were built and nothing in the app linked to
+/// them: a student who had paid and held a seat had no way to enter the lesson
+/// they had paid for. The join RPC does the real gatekeeping (teacher, or a
+/// student with a confirmed seat), so this is only the door.
+class _LessonEntry extends ConsumerWidget {
+  const _LessonEntry({required this.groupId});
+  final String groupId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(groupSessionProvider(groupId)).valueOrNull;
+    if (session == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: FilledButton.icon(
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+        onPressed: () => context.push('/call/${session['id']}'),
+        icon: const Icon(Icons.videocam_outlined),
+        label: const Text('ادخل الحصة'),
+      ),
+    );
+  }
+}
 
 class MyBookingsScreen extends ConsumerWidget {
   const MyBookingsScreen({super.key});
