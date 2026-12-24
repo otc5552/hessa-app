@@ -84,7 +84,11 @@ void main() {
     await pumpPay(tester, 100, 999);
 
     await tester.enterText(find.byType(TextField).last, '');
-    await tester.tap(find.text('تم التحويل'));
+    // The button sits at the bottom of a long list, so it is not built until
+    // the list is scrolled to it.
+    final button = find.widgetWithText(FilledButton, 'تم التحويل');
+    await tester.scrollUntilVisible(button, 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(button);
     await tester.pump();
 
     expect(find.text('اكتب اسمك زي ما سجلت دخولك في التطبيق.'), findsOneWidget,
