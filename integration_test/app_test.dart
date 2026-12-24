@@ -91,6 +91,21 @@ void main() {
     return find.text(text).evaluate().isNotEmpty;
   }
 
+  /// Taps an icon in the AppBar only. find.byIcon on its own matched the seat
+  /// icons inside the group cards (they use the same person_outline glyph), and
+  /// a tap on one of those sits inside the card's InkWell, so it opened the
+  /// group instead of the profile.
+  Future<bool> tapAppBarIcon(WidgetTester tester, IconData icon) async {
+    final f = find.descendant(of: find.byType(AppBar), matching: find.byIcon(icon));
+    if (f.evaluate().isEmpty) {
+      debugPrint('MISS appbar icon $icon');
+      return false;
+    }
+    await tester.tap(f.first);
+    await settle(tester, 1800);
+    return true;
+  }
+
   /// One screen of the walk. A screen that cannot be reached says so and is
   /// skipped; it never costs the screens behind it.
   Future<void> step(WidgetTester tester, String name, Future<void> Function() body) async {
@@ -225,7 +240,7 @@ void main() {
       await signIn(tester, studentEmail, studentPassword);
       final home = await waitFor(tester, 'المعلمون', 40);
       debugPrint(home ? 'OK home before the profile' : 'FAIL home before the profile');
-      await tapIcon(tester, Icons.person_outline);
+      await tapAppBarIcon(tester, Icons.person_outline);
       await settle(tester, 2000);
       // The profile is a query behind a spinner as well.
       final row = await waitFor(tester, 'بلاغ عن مشكلة', 25);
@@ -249,7 +264,7 @@ void main() {
         debugPrint('MISS student home after the second sign-in');
         return;
       }
-      if (!await tapIcon(tester, Icons.event_note_outlined)) return;
+      if (!await tapAppBarIcon(tester, Icons.event_note_outlined)) return;
       final listed = await waitFor(tester, 'تأسيس عربي — مجموعة مغلقة', 25);
       debugPrint(listed ? 'OK bookings list' : 'FAIL bookings list did not load');
       await snap('08-bookings');
