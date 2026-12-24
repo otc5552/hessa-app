@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/providers.dart';
 import '../../core/strings.dart';
@@ -29,7 +28,6 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   String? _error;
   Map<String, dynamic>? _context;
   late final WhiteboardController _board;
-  RealtimeChannel? _boardChannel;
   LiveCallController? _call;
   bool _boardFull = false;
   bool _started = false;
@@ -42,21 +40,19 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     // strokes out of the echo.
     final db = ref.read(supabaseProvider);
     final me = db.auth.currentUser?.id ?? 'anon';
-    _board = WhiteboardController(clientId: me);
-    final channel = db.channel(
-      'whiteboard:${widget.sessionId}',
-      opts: const RealtimeChannelConfig(self: false),
+    // The board owns its channel now, because it has to read the strokes that
+    // are already on the session before it starts listening for new ones.
+    _board = WhiteboardController(
+      db: db,
+      sessionId: widget.sessionId,
+      selfId: me,
+      clientId: me,
     );
-    channel.onBroadcast(event: 'wb', callback: _board.onRemote).subscribe();
-    _board.channel = channel;
-    _boardChannel = channel;
   }
 
   @override
   void dispose() {
     _call?.dispose();
-    final ch = _boardChannel;
-    if (ch != null) ref.read(supabaseProvider).removeChannel(ch);
     _board.dispose();
     super.dispose();
   }
@@ -86,6 +82,8 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       if (me == null) {
         setState(() => _error = 'لازم تسجل الدخول الأول.');
       } else {
+        _board.canClear = row['participant_role'] == 'teacher';
+        unawaited(_board.start());
         _call ??= LiveCallController(
           db: db,
           sessionId: widget.sessionId,
