@@ -23,6 +23,11 @@ void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   Future<void> snap(String name) async {
+    // The emulator's screenshot pipeline hands back the frame that was on the
+    // surface before the newest one, so a shot taken the instant content
+    // appears is the spinner that preceded it. Let a couple of frames present
+    // first.
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
     await binding.takeScreenshot(name);
     debugPrint('SHOT $name');
   }
@@ -116,11 +121,24 @@ void main() {
     await settle(tester, 2500);
   }
 
-  /// Android's own back. pageBack() looks for a back button on screen and
-  /// throws when a screen shows two of them, which ended a whole step.
+  /// Back one screen. The system back route is not reliable under the test
+  /// binding here (two calls left the walk on the group screen), so tap the
+  /// AppBar's own back button and fall back to the route pop.
   Future<void> goBack(WidgetTester tester) async {
+    final back = find.byType(BackButton);
+    if (back.evaluate().isNotEmpty) {
+      await tester.tap(back.first);
+      await settle(tester, 1500);
+      return;
+    }
+    final arrow = find.byIcon(Icons.arrow_back);
+    if (arrow.evaluate().isNotEmpty) {
+      await tester.tap(arrow.first);
+      await settle(tester, 1500);
+      return;
+    }
     await tester.binding.handlePopRoute();
-    await settle(tester, 1200);
+    await settle(tester, 1500);
   }
 
   testWidgets('screens: login, student, group, pay, owner, reports, whiteboard', timeout: const Timeout(Duration(minutes: 8)), (tester) async {
@@ -160,6 +178,9 @@ void main() {
       // group card itself, so the shot is the home and not a spinner.
       final ready = await waitFor(tester, 'مراجعة رياضيات — الصف الأول', 40);
       debugPrint(ready ? 'OK student home' : 'FAIL student home did not load');
+      // The home reloads once when the session settles, which puts it back on
+      // its spinner; let that pass before the shot.
+      await settle(tester, 3000);
       await snap('03-student-home');
     });
 
@@ -197,6 +218,8 @@ void main() {
 
     // 4. The reports form, from the profile.
     await step(tester, '06-07-profile-report', () async {
+      // Back on the home before reaching for its profile button.
+      await waitFor(tester, 'مراجعة رياضيات — الصف الأول', 20);
       await tapIcon(tester, Icons.person_outline);
       await settle(tester, 2000);
       // The profile is a query behind a spinner as well.
@@ -263,6 +286,7 @@ void main() {
       await settle(tester, 1500);
       await signIn(tester, ownerEmail, ownerPassword);
       await settle(tester, 4000);
+      await waitFor(tester, 'لوحة المالك', 25);
       await snap('11-owner');
       if (await tapText(tester, 'التحويلات')) {
         await settle(tester, 2500);
