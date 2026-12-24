@@ -142,12 +142,13 @@ jobs:
           arch: x86_64
           profile: pixel_5
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -memory 2048
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back emulated -memory 2048
           # One line on purpose: the runner hands this to sh as a script, and
           # backslash continuations arrive as a literal "\" — flutter drive was
           # then told its target was "\" (run 50663814966, and again on the
           # first run of this rewrite).
-          script: flutter drive --driver=test_driver/integration_test.dart --target=integration_test/app_test.dart --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk -d emulator-5554
+          # The lesson screen opens the camera and the microphone for the live call, so the permissions are granted up front instead of leaving a system dialog on top of the screenshot.
+          script: adb install -r build/app/outputs/flutter-apk/app-debug.apk && adb shell pm grant com.hessa.hessa_app android.permission.CAMERA; adb shell pm grant com.hessa.hessa_app android.permission.RECORD_AUDIO; flutter drive --driver=test_driver/integration_test.dart --target=integration_test/app_test.dart --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk -d emulator-5554
 
       - name: What was captured
         if: always()
