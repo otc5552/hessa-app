@@ -197,7 +197,7 @@ class OwnerRepo {
   // ---------------------------------------------------------------------
   Future<List<Map<String, dynamic>>> studentTransfers(String filter) async {
     final base = db.from('student_transfers').select(
-        'id, student_id, group_id, amount_egp, sender_number, transfer_date, screenshot_path, status, decision_reason, created_at');
+        'id, student_id, group_id, amount_egp, sender_number, sender_name, transfer_date, screenshot_path, status, decision_reason, created_at');
     final rows = filter == 'all'
         ? await base.order('created_at', ascending: false).limit(200)
         : await base.eq('status', filter).order('created_at', ascending: false).limit(200);

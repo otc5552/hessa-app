@@ -103,6 +103,11 @@ class _OwnerTransfersTabState extends ConsumerState<OwnerTransfersTab> {
     final pending = status == 'submitted';
     final busy = _busy == r['id'];
     final shot = r['screenshot_path'] as String?;
+    // The name the student typed on the transfer, beside the one on his
+    // account. A different name is not an error - a family member's wallet is
+    // a real case - so both are shown rather than one being hidden.
+    final typedName = (r['sender_name'] as String?)?.trim() ?? '';
+    final registered = (r['student_name'] as String?)?.trim() ?? '';
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -127,6 +132,11 @@ class _OwnerTransfersTabState extends ConsumerState<OwnerTransfersTab> {
           const SizedBox(height: 4),
           Text('${egp(r['amount_egp'] as num?)} • من ${r['sender_number']}',
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+          Text('الاسم على التحويل: ${typedName.isEmpty ? '—' : typedName}',
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+          if (typedName.isNotEmpty && registered.isNotEmpty && typedName != registered)
+            Text('الاسم المسجل في الحساب: $registered',
+                style: const TextStyle(fontSize: 12.5, color: AppColors.warn)),
           Text(
             'التحويل: ${r['transfer_date'] ?? '—'} • وصل ${fmtDateTime(DateTime.parse(r['created_at'] as String))}',
             style: const TextStyle(fontSize: 12.5, color: AppColors.muted),

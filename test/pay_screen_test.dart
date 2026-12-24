@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:hessa_app/core/providers.dart';
 import 'package:hessa_app/features/student/pay_group_screen.dart';
 import 'package:hessa_app/features/student/student_screens.dart';
 
@@ -39,6 +40,10 @@ void main() {
               'instructions_ar': staleCopy,
             }),
         myTransferForGroupProvider('g1').overrideWith((ref) async => null),
+        myProfileProvider.overrideWith((ref) async => {
+              'full_name': 'طالب تجربة',
+              'role': 'student',
+            }),
       ],
       child: const MaterialApp(home: PayGroupScreen(groupId: 'g1')),
     ));
@@ -66,6 +71,24 @@ void main() {
     // a stage row with no price at all falls back to the group's own
     expect(seatPrice({'student_price_egp': 120}), 120);
     expect(seatPrice(null), 0);
+  });
+
+  testWidgets('the name field is prefilled with the registered name', (tester) async {
+    await pumpPay(tester, 100, 999);
+
+    expect(find.text('طالب تجربة'), findsOneWidget,
+        reason: "the field should start with the name on the student's account");
+  });
+
+  testWidgets('an empty name is refused before anything is sent', (tester) async {
+    await pumpPay(tester, 100, 999);
+
+    await tester.enterText(find.byType(TextField).last, '');
+    await tester.tap(find.text('تم التحويل'));
+    await tester.pump();
+
+    expect(find.text('اكتب اسمك زي ما سجلت دخولك في التطبيق.'), findsOneWidget,
+        reason: 'the owner matches the transfer by this name');
   });
 
   testWidgets('a different stage price moves both numbers together', (tester) async {

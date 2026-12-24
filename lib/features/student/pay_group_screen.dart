@@ -53,6 +53,8 @@ class PayGroupScreen extends ConsumerStatefulWidget {
 class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
   final _amount = TextEditingController();
   final _sender = TextEditingController();
+  final _senderName = TextEditingController();
+  bool _nameTouched = false;
   XFile? _shot;
   bool _busy = false;
   String? _error;
@@ -62,6 +64,7 @@ class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
   void dispose() {
     _amount.dispose();
     _sender.dispose();
+    _senderName.dispose();
     super.dispose();
   }
 
@@ -71,6 +74,12 @@ class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
   }
 
   Future<void> _submit() async {
+    final senderName = _senderName.text.trim();
+    // First, because it is the one the owner matches the transfer against.
+    if (senderName.isEmpty) {
+      setState(() => _error = 'اكتب اسمك زي ما سجلت دخولك في التطبيق.');
+      return;
+    }
     final amount = num.tryParse(_amount.text.trim());
     final sender = _sender.text.trim();
     if (amount == null || amount <= 0) {
@@ -111,6 +120,7 @@ class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
         'group_id': widget.groupId,
         'amount_egp': amount,
         'sender_number': sender,
+        'sender_name': senderName,
         'transfer_date': DateTime.now().toIso8601String().substring(0, 10),
         'screenshot_path': path,
       });
@@ -134,6 +144,13 @@ class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
     final groupNow = (group.valueOrNull?['group'] as Map?)?.cast<String, dynamic>();
     final priceNow = seatPrice(groupNow);
     final stageName = ((groupNow?['educational_stages'] as Map?)?['name_ar']) as String?;
+    // The name is prefilled with the one on the account, and the student can
+    // change it (a family member's wallet is a real case) - so it is filled
+    // once and never re-filled over what he typed.
+    final registeredName = ref.watch(myProfileProvider).valueOrNull?['full_name'] as String?;
+    if (!_nameTouched && _senderName.text.isEmpty && (registeredName?.isNotEmpty ?? false)) {
+      _senderName.text = registeredName!;
+    }
 
     return Scaffold(
       appBar: AppBar(title: const Text('الدفع والتحويل')),
@@ -292,6 +309,15 @@ class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
                     textDirection: TextDirection.ltr,
                     textAlign: TextAlign.left,
                     decoration: const InputDecoration(labelText: 'الرقم اللي حوّلت منه'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _senderName,
+                    onChanged: (_) => _nameTouched = true,
+                    decoration: const InputDecoration(
+                      labelText: 'اكتب اسمك زي ما سجلت دخولك في التطبيق',
+                      helperText: 'عشان الإدارة تربط التحويل بحسابك من غير لبس.',
+                    ),
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
