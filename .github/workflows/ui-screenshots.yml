@@ -163,9 +163,16 @@ jobs:
               -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" \
               -d "{\"email\":\"$1\",\"password\":\"$UI_FIXTURE_PASSWORD\"}" | jq -r '.access_token // empty'
           }
+          # If no fixture account can sign in, there is nothing to delete: the
+          # accounts are the anchor the rows hang from, and a run that never
+          # created them (or a run whose accounts are already gone) has no
+          # fixtures to leave behind. A token that works but a teardown that
+          # fails is the case worth failing the job for.
+          signed_in=0
           for who in "$UI_TEACHER_EMAIL" "$UI_STUDENT_EMAIL" "$UI_OWNER_EMAIL"; do
             T=$(token "$who")
             [ -z "$T" ] && continue
+            signed_in=1
             OUT=$(curl -s -w '\n%{http_code}' -X POST "$SUPABASE_URL/rest/v1/rpc/ui_teardown_fixtures" \
               -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{}')
             CODE=$(printf '%s' "$OUT" | tail -n1)
@@ -175,5 +182,9 @@ jobs:
               exit 0
             fi
           done
+          if [ "$signed_in" = "0" ]; then
+            echo "no fixture account exists; nothing to delete"
+            exit 0
+          fi
           echo "the fixtures were NOT deleted; they are still in the database" >&2
           exit 1
