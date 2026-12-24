@@ -160,11 +160,14 @@ class LiveCallController extends ChangeNotifier {
           'noiseSuppression': true,
           'autoGainControl': true,
         },
+        // A lesson is two faces and a voice, and the board carries the detail,
+        // so the video stays modest: it is the whole data bill on a phone, and
+        // every megabyte relayed is a megabyte paid for.
         'video': {
           'facingMode': frontCamera ? 'user' : 'environment',
-          'width': 1280,
-          'height': 720,
-          'frameRate': 30,
+          'width': 960,
+          'height': 540,
+          'frameRate': 24,
         },
       });
       final audio = _stream!.getAudioTracks();
