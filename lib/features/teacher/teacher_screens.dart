@@ -705,7 +705,6 @@ class CreateGroupScreen extends ConsumerStatefulWidget {
 
 class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
   final _title = TextEditingController();
-  final _price = TextEditingController(text: '120');
   final _seats = TextEditingController(text: '4');
   bool _foundationStage = false;
   final _desc = TextEditingController();
@@ -721,7 +720,6 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
   void dispose() {
     _title.dispose();
     _desc.dispose();
-    _price.dispose();
     _seats.dispose();
     super.dispose();
   }
@@ -744,12 +742,18 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
     final minSeatsDefault = settingInt('group_seats_min_default', 4);
     final maxSeats = settingInt('group_seats_max', 10);
     final minSeats = _foundationStage ? minSeatsFoundation : minSeatsDefault;
-    final minPrice = settingInt('lesson_price_min_egp', 50);
-    final maxPrice = settingInt('lesson_price_max_egp', 1500);
     // The charge per published group comes from the same settings row the
     // server charges from, so the words cannot drift from the money.
     final charge = settingInt('group_charge_egp', 40);
     final available = (credit?['available_balance'] ?? 0) as num;
+    // What a student pays is the stage's price.
+    num? stagePriceOf(String? id) {
+      for (final s in stages.valueOrNull ?? const <Map<String, dynamic>>[]) {
+        if (s['id'] == id) return s['student_price_egp'] as num?;
+      }
+      return null;
+    }
+    final stagePrice = stagePriceOf(_stageId);
 
     return Scaffold(
       appBar: AppBar(title: const Text(S.createGroup)),
@@ -835,16 +839,12 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
               onChanged: _stageId == null ? null : (v) => setState(() => _gradeId = v),
             ),
           ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _price,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(
-              labelText: 'سعر الدرس للطالب',
-              suffixText: S.egp,
-              helperText: 'من $minPrice إلى $maxPrice ج.م — إنت اللي بتحدد السعر، والمنصة بترفض أي رقم برّه المدى.',
-            ),
-          ),
+          // The price per student used to be a field here. It stopped deciding
+          // anything when the platform moved the price to the stage: a student
+          // pays educational_stages.student_price_egp, whatever the teacher
+          // types. A field that sets nothing invites an argument, so it is
+          // hidden; the column stays and the app stores the stage's price in it
+          // so the row agrees with what is actually charged.
           const SizedBox(height: 12),
           TextField(
             controller: _seats,
@@ -895,13 +895,14 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
             onPressed: _busy
                 ? null
                 : () async {
-                    final price = int.tryParse(_price.text.trim());
                     if (_title.text.trim().isEmpty || _subjectId == null || _stageId == null || _gradeId == null) {
                       setState(() => _error = 'املأ اسم المجموعة والمادة والمرحلة والصف.');
                       return;
                     }
-                    if (price == null || price < minPrice || price > maxPrice) {
-                      setState(() => _error = 'سعر الدرس لازم يكون من $minPrice لـ $maxPrice ج.م.');
+                    // The seat price is the stage's price, set by the platform.
+                    final price = stagePrice;
+                    if (price == null || price <= 0) {
+                      setState(() => _error = 'سعر المرحلة مش متسجل. كلّم الإدارة.');
                       return;
                     }
                     final seats = int.tryParse(_seats.text.trim());
@@ -922,7 +923,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
                             gradeId: _gradeId!,
                             startsAt: _when,
                             durationMinutes: _duration,
-                            priceEgp: price,
+                            priceEgp: price.toInt(),
                             seats: seats,
                           );
                       ref.invalidate(myGroupsProvider);
@@ -946,7 +947,8 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
           ),
           const SizedBox(height: 10),
           Text(
-            'السعر اللي بتحدده لكل طالب، من $minPrice لـ $maxPrice ${S.egp}. النشر يستهلك ${egp(charge)} من رصيدك ولا يُرد عند الإلغاء.',
+            'سعر المقعد بتحدده المنصة حسب المرحلة${stagePrice == null ? '' : ' (${egp(stagePrice)} للمرحلة دي)'}. '
+            'النشر يستهلك ${egp(charge)} من رصيدك ولا يُرد عند الإلغاء.',
             style: const TextStyle(fontSize: 12, color: AppColors.muted),
           ),
         ],
