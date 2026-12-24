@@ -34,7 +34,7 @@ void main() {
             }),
         receivingAccountProvider.overrideWith((ref) async => {
               'provider': 'vodafone_cash',
-              'account_number': '01000000000',
+              'account_number': '01041157149',
               'account_holder_name': 'حِصّة',
               'instructions_ar': staleCopy,
             }),
