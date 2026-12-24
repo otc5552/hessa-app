@@ -123,22 +123,23 @@ void main() {
 
   /// Back one screen. The system back route is not reliable under the test
   /// binding here (two calls left the walk on the group screen), so tap the
-  /// AppBar's own back button and fall back to the route pop.
+  /// AppBar's own back button - the last one, which belongs to the route on
+  /// top - and fall back to the route pop.
   Future<void> goBack(WidgetTester tester) async {
     final back = find.byType(BackButton);
     if (back.evaluate().isNotEmpty) {
-      await tester.tap(back.first);
-      await settle(tester, 1500);
+      await tester.tap(back.last);
+      await settle(tester, 1800);
       return;
     }
     final arrow = find.byIcon(Icons.arrow_back);
     if (arrow.evaluate().isNotEmpty) {
-      await tester.tap(arrow.first);
-      await settle(tester, 1500);
+      await tester.tap(arrow.last);
+      await settle(tester, 1800);
       return;
     }
     await tester.binding.handlePopRoute();
-    await settle(tester, 1500);
+    await settle(tester, 1800);
   }
 
   testWidgets('screens: login, student, group, pay, owner, reports, whiteboard', timeout: const Timeout(Duration(minutes: 8)), (tester) async {
@@ -216,14 +217,19 @@ void main() {
       await goBack(tester);
     });
 
-    // 4. The reports form, from the profile.
+    // 4. The reports form, from the profile. A fresh sign-in lands on the home
+    // every time, which is more reliable here than backing out of the group.
     await step(tester, '06-07-profile-report', () async {
-      // Back on the home before reaching for its profile button.
-      await waitFor(tester, 'مراجعة رياضيات — الصف الأول', 20);
+      await signOut(tester);
+      await settle(tester, 1500);
+      await signIn(tester, studentEmail, studentPassword);
+      final home = await waitFor(tester, 'المعلمون', 40);
+      debugPrint(home ? 'OK home before the profile' : 'FAIL home before the profile');
       await tapIcon(tester, Icons.person_outline);
       await settle(tester, 2000);
       // The profile is a query behind a spinner as well.
-      await waitFor(tester, 'بلاغ عن مشكلة', 25);
+      final row = await waitFor(tester, 'بلاغ عن مشكلة', 25);
+      debugPrint(row ? 'OK profile report row' : 'FAIL profile report row');
       await snap('06-profile');
       if (await scrollTo(tester, 'بلاغ عن مشكلة') && await tapText(tester, 'بلاغ عن مشكلة')) {
         await settle(tester, 2000);
