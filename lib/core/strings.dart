@@ -87,7 +87,7 @@ class S {
   static const accountPending = 'الحساب بانتظار اعتماد الإدارة';
   static const available = 'متاح';
   static const collected = 'مستهلك';
-  static const needCredit = 'تحتاج ٤٠ جنيه رصيد متاح لنشر مجموعة.';
+  static const needCredit = 'تحتاج رصيد متاح كفاية لنشر مجموعة. اشحن من صفحة الرصيد.';
   static const noWallet =
       'لازم تضيف وسيلة استقبال أموال وتُعتمد من الإدارة قبل النشر.';
   static const freeSeats = 'مقاعد متاحة';

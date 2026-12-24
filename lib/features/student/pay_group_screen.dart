@@ -128,6 +128,10 @@ class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
     final group = ref.watch(groupDetailsProvider(widget.groupId));
     final account = ref.watch(receivingAccountProvider);
     final mine = ref.watch(myTransferForGroupProvider(widget.groupId));
+    // One source for the money: the group row. The card, the amount field and
+    // the instruction line under the account number all read this, so they
+    // cannot disagree with each other.
+    final priceNow = ((group.valueOrNull?['group'] as Map?)?['student_price_egp']) as num?;
 
     return Scaffold(
       appBar: AppBar(title: const Text('الدفع والتحويل')),
@@ -144,9 +148,8 @@ class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
               // on a screen whose whole job is telling the student how much to
               // transfer.
               final g = (d?['group'] as Map?)?.cast<String, dynamic>();
-              final price = g?['student_price_egp'] as num?;
-              if (_amount.text.isEmpty && price != null) {
-                _amount.text = price.toStringAsFixed(0);
+              if (_amount.text.isEmpty && priceNow != null) {
+                _amount.text = priceNow.toStringAsFixed(0);
               }
               return AppCard(
                 child: Column(
@@ -155,7 +158,7 @@ class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
                     Text('${g?['title'] ?? ''}',
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                     const SizedBox(height: 6),
-                    Text('سعر المقعد: ${egp(price)}',
+                    Text('سعر المقعد: ${egp(priceNow)}',
                         style: const TextStyle(fontSize: 13, color: AppColors.muted)),
                   ],
                 ),
@@ -184,11 +187,19 @@ class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
                     const SizedBox(height: 4),
                     Text('${a['account_holder_name'] ?? ''} • ${a['provider'] ?? ''}',
                         style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
-                    if (a['instructions_ar'] != null) ...[
-                      const SizedBox(height: 8),
-                      Text('${a['instructions_ar']}',
-                          style: const TextStyle(fontSize: 12.5, color: AppColors.muted, height: 1.6)),
-                    ],
+                    const SizedBox(height: 8),
+                    // This line used to be the row's own instructions_ar, which
+                    // was written for teachers buying credit ("حوّل ٤٠ جنيه لكل
+                    // مجموعة") and was shown to a student whose seat costs 120.
+                    // The number now comes from the group itself - the same
+                    // value the amount field is filled with - so the words and
+                    // the amount cannot disagree.
+                    Text(
+                      priceNow == null
+                          ? 'حوّل سعر المقعد على الرقم ده، وبعدها ارفع المبلغ ورقم المُرسل وصورة التحويل.'
+                          : 'حوّل ${egp(priceNow)} — سعر المقعد — على الرقم ده، وبعدها ارفع المبلغ ورقم المُرسل وصورة التحويل.',
+                      style: const TextStyle(fontSize: 12.5, color: AppColors.muted, height: 1.6),
+                    ),
                   ],
                 ),
               );

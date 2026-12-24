@@ -41,6 +41,10 @@ class TeacherHomeScreen extends ConsumerWidget {
     final teacher = ref.watch(myTeacherProfileProvider);
     final credit = ref.watch(creditAccountProvider);
     final groups = ref.watch(myGroupsProvider);
+    final settings = ref.watch(settingsProvider).valueOrNull ?? const <String, dynamic>{};
+    // The charge per published group is a platform setting; the card prints it
+    // instead of a literal 40, so changing the setting changes the words too.
+    final charge = settingNumber(settings, 'group_charge_egp', 40);
 
     return Scaffold(
       appBar: AppBar(
@@ -136,8 +140,8 @@ class TeacherHomeScreen extends ConsumerWidget {
                           Text('مستهلك ${egp(collected)}',
                               style: const TextStyle(color: Colors.white70, fontSize: 12)),
                           const SizedBox(width: 14),
-                          const Text('٤٠ ${S.egp} لكل مجموعة',
-                              style: TextStyle(color: Colors.white70, fontSize: 12)),
+                          Text('${egp(charge)} لكل مجموعة',
+                              style: const TextStyle(color: Colors.white70, fontSize: 12)),
                         ],
                       ),
                       const SizedBox(height: 14),
@@ -742,6 +746,9 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
     final minSeats = _foundationStage ? minSeatsFoundation : minSeatsDefault;
     final minPrice = settingInt('lesson_price_min_egp', 50);
     final maxPrice = settingInt('lesson_price_max_egp', 1500);
+    // The charge per published group comes from the same settings row the
+    // server charges from, so the words cannot drift from the money.
+    final charge = settingInt('group_charge_egp', 40);
     final available = (credit?['available_balance'] ?? 0) as num;
 
     return Scaffold(
@@ -752,14 +759,14 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
           AppCard(
             child: Row(
               children: [
-                Icon(available >= 40 ? Icons.check_circle_outline : Icons.warning_amber_outlined,
-                    color: available >= 40 ? AppColors.success : AppColors.warn),
+                Icon(available >= charge ? Icons.check_circle_outline : Icons.warning_amber_outlined,
+                    color: available >= charge ? AppColors.success : AppColors.warn),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    available >= 40
-                        ? 'رصيدك المتاح ${egp(available)} — النشر هيستهلك ٤٠ ${S.egp}.'
-                        : 'رصيدك المتاح ${egp(available)}. ${S.needCredit}',
+                    available >= charge
+                        ? 'رصيدك المتاح ${egp(available)} — النشر هيستهلك ${egp(charge)}.'
+                        : 'رصيدك المتاح ${egp(available)}. ${S.needCredit} النشر محتاج ${egp(charge)}.',
                     style: const TextStyle(fontSize: 13),
                   ),
                 ),
@@ -939,7 +946,7 @@ class _CreateGroupScreenState extends ConsumerState<CreateGroupScreen> {
           ),
           const SizedBox(height: 10),
           Text(
-            'السعر اللي بتحدده لكل طالب، من $minPrice لـ $maxPrice ${S.egp}. النشر يستهلك ٤٠ ${S.egp} من رصيدك ولا يُرد عند الإلغاء.',
+            'السعر اللي بتحدده لكل طالب، من $minPrice لـ $maxPrice ${S.egp}. النشر يستهلك ${egp(charge)} من رصيدك ولا يُرد عند الإلغاء.',
             style: const TextStyle(fontSize: 12, color: AppColors.muted),
           ),
         ],

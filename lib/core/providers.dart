@@ -100,3 +100,16 @@ final settingsProvider = FutureProvider<Map<String, dynamic>>((ref) async {
   final rows = await ref.watch(supabaseProvider).from('platform_settings').select('key, value');
   return {for (final r in rows) r['key'] as String: r['value']};
 });
+
+/// One numeric platform setting, tolerant of a value stored as text.
+///
+/// The app prints several of these numbers in its own copy (the charge per
+/// published group is the one people notice). A copy that hardcodes the number
+/// starts lying the moment the owner changes the setting, so the words read the
+/// same row the server charges from.
+num settingNumber(Map<String, dynamic> settings, String key, num fallback) {
+  final v = settings[key];
+  if (v is num) return v;
+  if (v is String) return num.tryParse(v) ?? fallback;
+  return fallback;
+}
