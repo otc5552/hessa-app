@@ -131,6 +131,18 @@ void main() {
       await snap('01-welcome');
       await tapText(tester, 'عندي حساب');
       await snap('02-login');
+      // The reset link has to answer on a real device too, not only in a
+      // widget test: it was reported dead on the emulator.
+      if (await tapText(tester, 'نسيت كلمة المرور؟')) {
+        final open = find.text('ابعت الرابط').evaluate().isNotEmpty;
+        debugPrint(open ? 'OK reset dialog' : 'FAIL reset dialog did not open');
+        if (open) {
+          await tapText(tester, 'إلغاء');
+          await settle(tester, 800);
+        }
+      } else {
+        debugPrint('MISS reset link');
+      }
     });
 
     // 2. Student home.
@@ -157,6 +169,10 @@ void main() {
       } else {
         await tester.tap(payButton.first);
         await settle(tester, 3000);
+        // Proof, in the log, that the tap reached the button: the pay screen
+        // has its own title and the platform's receiving number on it.
+        final onPay = find.text('الدفع والتحويل').evaluate().isNotEmpty;
+        debugPrint(onPay ? 'OK pay screen' : 'FAIL pay screen did not open');
         await snap('05-pay');
         await tester.pageBack();
         await settle(tester, 1500);

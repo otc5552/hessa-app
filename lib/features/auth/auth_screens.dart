@@ -416,6 +416,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   textAlign: TextAlign.left,
                 decoration: const InputDecoration(labelText: S.password),
               ),
+              // Directly under the password field, not under the login button:
+              // with the keyboard up the bottom of the form sits behind it and
+              // a tap there lands on the keyboard instead of the link.
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  onPressed: _busy ? null : _forgot,
+                  child: const Text('نسيت كلمة المرور؟'),
+                ),
+              ),
               if (_error != null) ...[
                 const SizedBox(height: 14),
                 ErrorView(message: _error!),
@@ -428,11 +438,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                     : const Text(S.login),
               ),
-              const SizedBox(height: 6),
-              TextButton(
-                onPressed: _busy ? null : _forgot,
-                child: const Text('نسيت كلمة المرور؟'),
-              ),
+
             ],
           ),
         ),

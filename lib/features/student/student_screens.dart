@@ -384,8 +384,30 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final future = ref.watch(groupDetailsProvider(widget.groupId));
+    // The action lives in a bar of its own at the bottom, inside a SafeArea.
+    // It used to be the last child of the scrolling list, where on a modern
+    // Android build it draws underneath the system navigation bar and a tap on
+    // it never arrives: the button looked alive and did nothing.
+    final data = future.valueOrNull;
+    final bookingNow = data?['booking'] as Map<String, dynamic>?;
+    final groupNow = data?['group'] as Map<String, dynamic>?;
+    final bookedNow = (groupNow?['booked_seats'] ?? 0) as int;
+    final capNow = (groupNow?['max_students'] ?? 4) as int;
+    final openNow = groupNow != null &&
+        (groupNow['status'] == 'published' || groupNow['status'] == 'filling') &&
+        bookedNow < capNow;
+
     return Scaffold(
       appBar: AppBar(title: const Text('تفاصيل المجموعة')),
+      bottomNavigationBar: data == null
+          ? null
+          : SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: bookingNow != null ? _cancelBar(bookingNow) : _payBar(openNow),
+              ),
+            ),
       body: future.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErrorView(message: friendlyError(e), onRetry: () => ref.invalidate(groupDetailsProvider(widget.groupId))),
@@ -399,7 +421,6 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
           final starts = parseTs(g['starts_at']);
           final teacherName =
               ((g['teacher_profiles'] as Map?)?['profiles'] as Map?)?['full_name'] as String? ?? '';
-          final open = (g['status'] == 'published' || g['status'] == 'filling') && booked < cap;
 
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -478,53 +499,7 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
                     ],
                   ),
                 ),
-                OutlinedButton.icon(
-                  onPressed: _busy
-                      ? null
-                      : () async {
-                          final notice = await ref.read(studentRepoProvider).cancellationNotice();
-                          if (!context.mounted) return;
-                          final ok = await showDialog<bool>(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              title: const Text(S.cancelBooking),
-                              content: Text(notice.isEmpty ? S.noRefundNotice : notice,
-                                  style: const TextStyle(height: 1.6)),
-                              actions: [
-                                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
-                                FilledButton(
-                                  style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
-                                  onPressed: () => Navigator.pop(ctx, true),
-                                  child: const Text('تأكيد الإلغاء'),
-                                ),
-                              ],
-                            ),
-                          );
-                          if (ok != true) return;
-                          try {
-                            await ref.read(studentRepoProvider).cancelBooking(booking['id'] as String);
-                            ref.invalidate(groupDetailsProvider(widget.groupId));
-                            ref.invalidate(openGroupsProvider);
-                            ref.invalidate(myBookingsProvider);
-                          } catch (e) {
-                            if (mounted) setState(() => _error = friendlyError(e));
-                          }
-                        },
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.danger,
-                    minimumSize: const Size.fromHeight(46),
-                  ),
-                  icon: const Icon(Icons.close),
-                  label: const Text(S.cancelBooking),
-                ),
-              ] else
-                FilledButton(
-                  onPressed: (open && !_busy) ? _pay : null,
-                  child: _busy
-                      ? const SizedBox(
-                          height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : Text(open ? S.bookSeat : 'الحجز مغلق'),
-                ),
+              ],
               if (_error != null) ...[
                 const SizedBox(height: 12),
                 ErrorView(message: _error!),
@@ -538,6 +513,59 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
           );
         },
       ),
+    );
+  }
+
+  Widget _payBar(bool open) {
+    return FilledButton(
+      onPressed: (open && !_busy) ? _pay : null,
+      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+      child: _busy
+          ? const SizedBox(
+              height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+          : Text(open ? S.bookSeat : 'الحجز مغلق'),
+    );
+  }
+
+  Widget _cancelBar(Map<String, dynamic> booking) {
+    return OutlinedButton.icon(
+      onPressed: _busy
+          ? null
+          : () async {
+              final notice = await ref.read(studentRepoProvider).cancellationNotice();
+              if (!context.mounted) return;
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: const Text(S.cancelBooking),
+                  content: Text(notice.isEmpty ? S.noRefundNotice : notice,
+                      style: const TextStyle(height: 1.6)),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+                    FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('تأكيد الإلغاء'),
+                    ),
+                  ],
+                ),
+              );
+              if (ok != true) return;
+              try {
+                await ref.read(studentRepoProvider).cancelBooking(booking['id'] as String);
+                ref.invalidate(groupDetailsProvider(widget.groupId));
+                ref.invalidate(openGroupsProvider);
+                ref.invalidate(myBookingsProvider);
+              } catch (e) {
+                if (mounted) setState(() => _error = friendlyError(e));
+              }
+            },
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.danger,
+        minimumSize: const Size.fromHeight(50),
+      ),
+      icon: const Icon(Icons.close),
+      label: const Text(S.cancelBooking),
     );
   }
 }
