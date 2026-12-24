@@ -70,10 +70,15 @@ jobs:
       - name: Create the fixtures
         run: |
           set -euo pipefail
+          # Loud on purpose: a silent 429 or a rejected password here is what
+          # made an earlier run photograph the login screen six times.
           signup() {
-            curl -s -o /dev/null -X POST "$SUPABASE_URL/auth/v1/signup" \
+            OUT=$(curl -s -w '\n%{http_code}' -X POST "$SUPABASE_URL/auth/v1/signup" \
               -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" \
-              -d "{\"email\":\"$1\",\"password\":\"$UI_FIXTURE_PASSWORD\"}" || true
+              -d "{\"email\":\"$1\",\"password\":\"$UI_FIXTURE_PASSWORD\"}")
+            CODE=$(printf '%s' "$OUT" | tail -n1)
+            BODY=$(printf '%s' "$OUT" | sed '$d' | head -c 300)
+            echo "signup $1 -> HTTP $CODE $BODY"
           }
           token() {
             curl -s -X POST "$SUPABASE_URL/auth/v1/token?grant_type=password" \
@@ -83,8 +88,13 @@ jobs:
           signup "$UI_STUDENT_EMAIL"
           signup "$UI_TEACHER_EMAIL"
           signup "$UI_OWNER_EMAIL"
+          for who in "$UI_TEACHER_EMAIL" "$UI_STUDENT_EMAIL" "$UI_OWNER_EMAIL"; do
+            if [ -z "$(token "$who")" ]; then
+              echo "the fixture account $who cannot sign in; the walk would photograph the login screen and nothing else" >&2
+              exit 1
+            fi
+          done
           T=$(token "$UI_TEACHER_EMAIL")
-          if [ -z "$T" ]; then echo "could not sign in the fixture teacher" >&2; exit 1; fi
           curl -s -X POST "$SUPABASE_URL/rest/v1/rpc/ui_seed_fixtures" \
             -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
             -d "{\"p_student_email\":\"$UI_STUDENT_EMAIL\",\"p_teacher_email\":\"$UI_TEACHER_EMAIL\"}"
