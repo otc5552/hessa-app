@@ -112,10 +112,12 @@ class ProfileScreen extends ConsumerWidget {
               children: [
                 const Text('عن التطبيق', style: TextStyle(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
+                // Only what is true under the current rule: no fee number (the
+                // 40 is undecided) and no seat maximum (it differs by stage).
                 const Text(
-                  'حِصّة بتجمع الطلاب في مجموعات من ٣ طلاب كحد أقصى مع معلم معتمد. '
-                  'الطالب بيحجز مقعده فورًا، ويدفع للمعلم مباشرة. '
-                  'المعلم بيشتري رصيد المنصة (٤٠ جنيه لكل مجموعة) من محفظة المنصة.',
+                  'حِصّة بتجمع الطلاب في مجموعات صغيرة في مادة واحدة مع معلم معتمد. '
+                  'عشان تحجز مقعدك بتحوّل سعر المقعد لمرحلتك على محفظة المنصة، '
+                  'وترفع صورة التحويل، والمقعد بيتأكد بعد ما المنصة تراجع التحويل.',
                   style: TextStyle(fontSize: 13, color: AppColors.muted, height: 1.6),
                 ),
               ],
