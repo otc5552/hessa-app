@@ -175,6 +175,12 @@ class LiveCallController extends ChangeNotifier {
       _mic = audio.isEmpty ? null : audio.first;
       _cam = video.isEmpty ? null : video.first;
       localRenderer.srcObject = _stream;
+      // A lesson is held at arm's length, not against an ear.
+      try {
+        await Helper.setSpeakerphoneOn(speakerOn);
+      } catch (_) {
+        // No earpiece to route around on desktop and web.
+      }
       micOn = _mic?.enabled ?? false;
       camOn = _cam?.enabled ?? false;
       if (_stream!.getVideoTracks().isEmpty) {
