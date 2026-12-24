@@ -287,6 +287,10 @@ class LiveCallController extends ChangeNotifier {
     switch (message['t']) {
       case 'hello':
         if (peerId != null && peerId != from) return;
+        // A hello that arrives after the call is up is a repeat (a reconnect of
+        // the signalling channel), not a reason to tear the media down and
+        // negotiate again.
+        if (phase == CallPhase.live) return;
         peerId = from;
         await _startMedia();
         await _ensurePeer();
