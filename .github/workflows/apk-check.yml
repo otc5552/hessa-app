@@ -17,7 +17,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # The runner image already carries Temurin 17, so a failure here is not
+      # fatal: on 2026-12-24 the Adoptium API went offline and this step took
+      # every build down with it before anything compiled.
       - uses: actions/setup-java@v4
+        continue-on-error: true
         with:
           distribution: temurin
           java-version: '17'
