@@ -14,9 +14,11 @@ name: UI screenshots (emulator)
 # freed first, because the emulator image, the Gradle cache and the Flutter
 # cache together are close to the runner's default free space.
 on:
+  # Run on demand only. Every run creates fixture accounts and its teardown
+  # deletes every hessa.test account on the platform, so it must not fire on
+  # every push: it would wipe the throwaway accounts somebody is using to walk
+  # the app at that moment, and it costs twenty-five minutes of CI each time.
   workflow_dispatch:
-  push:
-    branches: [main]
 
 concurrency:
   # One emulator at a time: two runs would fight over the same fixture accounts

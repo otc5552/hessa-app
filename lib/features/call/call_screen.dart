@@ -90,6 +90,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
           db: db,
           sessionId: widget.sessionId,
           selfId: me,
+          selfName: (row['display_name'] as String?) ?? 'مشارك',
         );
         unawaited(_call!.start());
       }

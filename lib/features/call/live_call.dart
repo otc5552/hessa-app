@@ -7,21 +7,20 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/strings.dart';
 
-/// The live lesson call: real two-way audio and video between the teacher and
-/// the student in one session.
+/// The live lesson call: a voice room for the whole group, with the camera as
+/// something a person turns on for themselves.
 ///
-/// The media is peer to peer over WebRTC. The signalling rides the same realtime
-/// channel the whiteboard uses, named after the session id, so a lesson needs no
-/// extra server: whoever is in the room with that session id exchanges one
-/// offer, one answer and a handful of ICE candidates, and then the two phones
-/// talk directly.
+/// Voice first on purpose. Six people on audio is about 200 kbit/s up and the
+/// same down for every phone, which an ordinary mobile connection carries
+/// comfortably, so the room needs no media server and costs nothing to run.
+/// Video is a per-person switch that starts off, and the app does not touch the
+/// camera until somebody turns it on.
 ///
-/// The default configuration is STUN only. Two phones on ordinary home or mobile
-/// networks find each other through STUN; a network that blocks that (a strict
-/// carrier NAT, some school and office firewalls) needs a relay, which is a paid
-/// service. When a relay is provisioned its address and credentials are passed
-/// at build time (`--dart-define=HESSA_TURN_URL=...` and friends) and nothing
-/// else in the app changes.
+/// Each phone holds one peer connection to each other participant (a mesh).
+/// The signalling rides the same realtime channel the whiteboard uses, named
+/// after the session, so a lesson still needs no extra server: whoever is in
+/// the room announces itself, and each pair agrees on one side to send the
+/// offer.
 const _stunUrls = <String>[
   'stun:stun.l.google.com:19302',
   'stun:stun1.l.google.com:19302',
@@ -45,32 +44,60 @@ List<Map<String, dynamic>> iceServers() {
   return servers;
 }
 
-/// True when this build carries a relay. The lesson screen says so plainly
-/// instead of leaving the user guessing why a call will not connect on a
-/// network that needs one.
+/// True when this build carries a relay, which is what a strict network needs
+/// for a direct connection to a classmate.
 bool get relayConfigured => _turnUrl.isNotEmpty;
 
 enum CallPhase {
-  /// Nothing started yet.
   idle,
-
-  /// Asking the camera and the microphone for permission.
   starting,
-
-  /// Media is live, nobody else is in the room.
   waiting,
-
-  /// The other side is in the room and we are exchanging the handshake.
   connecting,
-
-  /// Both sides are connected and media is flowing.
   live,
-
-  /// Something went wrong; [LiveCallController.problem] says what.
   failed,
-
-  /// This side ended the call on purpose.
   ended,
+}
+
+/// One person in the room, as the screen needs to draw them.
+class CallMember {
+  CallMember({
+    required this.id,
+    required this.name,
+    this.isMe = false,
+    this.micOn = true,
+    this.camOn = false,
+    this.online = false,
+  });
+
+  final String id;
+  String name;
+  final bool isMe;
+  bool micOn;
+  bool camOn;
+  bool online;
+
+  RTCVideoRenderer? renderer;
+}
+
+class _Peer {
+  _Peer({required this.id, required this.name});
+
+  final String id;
+  String name;
+
+  RTCPeerConnection? pc;
+  RTCRtpSender? audioSender;
+  RTCRtpSender? videoSender;
+
+  bool sentOffer = false;
+  bool gotRemote = false;
+  bool online = false;
+  bool micOn = true;
+  bool camOn = false;
+
+  RTCVideoRenderer? renderer;
+  int iceRestarts = 0;
+  final List<Map<String, dynamic>> earlyCandidates = [];
 }
 
 class LiveCallController extends ChangeNotifier {
@@ -78,60 +105,57 @@ class LiveCallController extends ChangeNotifier {
     required this.db,
     required this.sessionId,
     required this.selfId,
-    this.onPeerLeft,
+    required this.selfName,
   });
 
   final SupabaseClient db;
   final String sessionId;
   final String selfId;
-  final VoidCallback? onPeerLeft;
-
-  final localRenderer = RTCVideoRenderer();
-  final remoteRenderer = RTCVideoRenderer();
+  final String selfName;
 
   CallPhase phase = CallPhase.idle;
   String? problem;
-  String? peerId;
 
   bool micOn = true;
-  bool camOn = true;
+  bool camOn = false;
   bool speakerOn = true;
-  bool frontCamera = true;
 
-  bool get hasLocalVideo => localRenderer.srcObject != null;
-  bool get hasRemoteVideo => remoteRenderer.srcObject != null;
+  final Map<String, _Peer> _peers = {};
+  final Map<String, CallMember> _members = {};
 
   RealtimeChannel? _channel;
   bool _joined = false;
+  bool _disposed = false;
 
-  RTCPeerConnection? _pc;
-  MediaStream? _stream;
+  MediaStream? _micStream;
   MediaStreamTrack? _mic;
+  MediaStream? _camStream;
   MediaStreamTrack? _cam;
 
-  bool _sentOffer = false;
-  bool _gotRemote = false;
-  bool _disposed = false;
-  bool _iOffer = false;
+  /// Everyone in the room, me first.
+  List<CallMember> get members {
+    final list = _members.values.toList();
+    list.sort((a, b) {
+      if (a.isMe != b.isMe) return a.isMe ? -1 : 1;
+      return a.name.compareTo(b.name);
+    });
+    return list;
+  }
 
-  Timer? _nudge;
-  Timer? _takeover;
-  int _iceRestarts = 0;
+  int get connectedCount => _peers.values.where((p) => p.online).length;
 
-  final List<Map<String, dynamic>> _earlyCandidates = [];
+  bool get hasLocalVideo => _cam != null;
 
   // ---------------------------------------------------------------- lifecycle
 
   Future<void> start() async {
     if (_disposed) return;
     _set(CallPhase.starting);
-    await localRenderer.initialize();
-    await remoteRenderer.initialize();
+    _members[selfId] = CallMember(id: selfId, name: selfName, isMe: true, online: true);
     await _openChannel();
-    await _startMedia();
-    // The other side may already be in the room and waiting for us; a hello is
-    // how it learns there is somebody to talk to.
-    _send({'t': 'hello'});
+    await _startMic();
+    _announce();
+    if (phase == CallPhase.starting) _set(CallPhase.waiting);
   }
 
   Future<void> _openChannel() async {
@@ -143,7 +167,7 @@ class LiveCallController extends ChangeNotifier {
     channel.subscribe((status, error) {
       if (status == RealtimeSubscribeStatus.subscribed) {
         _joined = true;
-        _send({'t': 'hello'});
+        _announce();
       } else if (status == RealtimeSubscribeStatus.channelError) {
         _fail('مش قادرين نوصل لغرفة الحصة. اتأكد من الإنترنت وجرب تاني.');
       }
@@ -151,120 +175,45 @@ class LiveCallController extends ChangeNotifier {
     _channel = channel;
   }
 
-  Future<void> _startMedia() async {
-    if (_stream != null) return;
+  /// Microphone only. The camera is not opened here: nobody's camera turns on
+  /// until that person asks for it.
+  Future<void> _startMic() async {
+    if (_mic != null) return;
     try {
-      _stream = await navigator.mediaDevices.getUserMedia({
+      _micStream = await navigator.mediaDevices.getUserMedia({
         'audio': {
           'echoCancellation': true,
           'noiseSuppression': true,
           'autoGainControl': true,
         },
-        // A lesson is two faces and a voice, and the board carries the detail,
-        // so the video stays modest: it is the whole data bill on a phone, and
-        // every megabyte relayed is a megabyte paid for.
-        'video': {
-          'facingMode': frontCamera ? 'user' : 'environment',
-          'width': 960,
-          'height': 540,
-          'frameRate': 24,
-        },
+        'video': false,
       });
-      final audio = _stream!.getAudioTracks();
-      final video = _stream!.getVideoTracks();
-      _mic = audio.isEmpty ? null : audio.first;
-      _cam = video.isEmpty ? null : video.first;
-      localRenderer.srcObject = _stream;
-      // A lesson is held at arm's length, not against an ear.
+      final tracks = _micStream!.getAudioTracks();
+      _mic = tracks.isEmpty ? null : tracks.first;
+      if (_mic == null) {
+        _fail('مفيش ميكروفون على الجهاز.');
+        return;
+      }
+      micOn = _mic!.enabled;
       try {
         await Helper.setSpeakerphoneOn(speakerOn);
       } catch (_) {
         // No earpiece to route around on desktop and web.
       }
-      micOn = _mic?.enabled ?? false;
-      camOn = _cam?.enabled ?? false;
-      if (_stream!.getVideoTracks().isEmpty) {
-        problem = 'مفيش كاميرا متاحة على الجهاز، الصوت شغال.';
-      }
-      if (phase == CallPhase.starting) _set(CallPhase.waiting);
     } on PlatformException catch (e) {
       final denied = e.code == 'permissionDenied' ||
-          e.code == 'PermissionDenied' ||
           (e.message ?? '').toLowerCase().contains('permission');
       _fail(denied
-          ? 'المكالمة محتاجة إذن الكاميرا والميكروفون. افتح إعدادات التطبيق واسمح بيهم وجرب تاني.'
-          : 'مش قادرين نشغل الكاميرا والميكروفون (${e.code}).');
-    } catch (e) {
-      _fail('مش قادرين نشغل الكاميرا والميكروفون.');
+          ? 'الحصة محتاجة إذن الميكروفون. افتح إعدادات التطبيق واسمح بيه وجرب تاني.'
+          : 'مش قادرين نشغل الميكروفون (${e.code}).');
+    } catch (_) {
+      _fail('مش قادرين نشغل الميكروفون.');
     }
     notifyListeners();
   }
 
-  Future<RTCPeerConnection> _ensurePeer() async {
-    final existing = _pc;
-    if (existing != null) return existing;
-    final pc = await createPeerConnection({
-      'iceServers': iceServers(),
-      'sdpSemantics': 'unified-plan',
-      'bundlePolicy': 'max-bundle',
-      'rtcpMuxPolicy': 'require',
-    });
-
-    final stream = _stream;
-    if (stream != null) {
-      for (final track in stream.getTracks()) {
-        await pc.addTrack(track, stream);
-      }
-    }
-
-    pc.onIceCandidate = (candidate) {
-      if (candidate.candidate == null || candidate.candidate!.isEmpty) return;
-      _send({'t': 'ice', 'c': candidate.toMap()});
-    };
-    pc.onTrack = (event) {
-      if (event.streams.isNotEmpty) {
-        remoteRenderer.srcObject = event.streams.first;
-        notifyListeners();
-      }
-    };
-    pc.onConnectionState = (state) {
-      switch (state) {
-        case RTCPeerConnectionState.RTCPeerConnectionStateConnected:
-          _iceRestarts = 0;
-          _set(CallPhase.live);
-        case RTCPeerConnectionState.RTCPeerConnectionStateConnecting:
-          _set(CallPhase.connecting);
-        case RTCPeerConnectionState.RTCPeerConnectionStateDisconnected:
-          _set(CallPhase.connecting, note: 'الاتصال ضعيف… بنحاول نرجعه.');
-          _retryIce();
-        case RTCPeerConnectionState.RTCPeerConnectionStateFailed:
-          _retryIce();
-        case RTCPeerConnectionState.RTCPeerConnectionStateClosed:
-          break;
-        default:
-          break;
-      }
-    };
-
-    _pc = pc;
-    return pc;
-  }
-
-  void _retryIce() {
-    final pc = _pc;
-    if (pc == null) return;
-    if (_iceRestarts >= 2) {
-      _fail(relayConfigured
-          ? 'الاتصال قطع ومش راجع. اقفل المكالمة وافتحها تاني.'
-          : 'الشبكة دي مش بتسمح بالاتصال المباشر بين الجهازين. محتاجين سيرفر وسيط (relay) للحصة تكمل.');
-      return;
-    }
-    _iceRestarts++;
-    Timer(const Duration(seconds: 3), () {
-      if (_disposed) return;
-      pc.restartIce();
-      if (_iOffer) _makeOffer();
-    });
+  void _announce() {
+    _send({'t': 'join', 'name': selfName, 'mic': micOn, 'cam': camOn});
   }
 
   // ---------------------------------------------------------------- signalling
@@ -272,10 +221,7 @@ class LiveCallController extends ChangeNotifier {
   void _send(Map<String, dynamic> message) {
     final channel = _channel;
     if (channel == null || !_joined) return;
-    channel.sendBroadcastMessage(
-      event: 'rtc',
-      payload: {...message, 'from': selfId},
-    );
+    channel.sendBroadcastMessage(event: 'rtc', payload: {...message, 'from': selfId});
   }
 
   Future<void> _onSignal(dynamic raw) async {
@@ -283,117 +229,212 @@ class LiveCallController extends ChangeNotifier {
     final message = Map<String, dynamic>.from(raw);
     final from = message['from'] as String?;
     if (from == null || from == selfId) return;
+    final to = message['to'] as String?;
+    if (to != null && to != selfId) return;
 
     switch (message['t']) {
+      case 'join':
+        // Somebody arrived. Answer so they know we are here, and let the pair
+        // rule decide who knocks.
+        _member(from, message['name'] as String?);
+        _send({'t': 'hello', 'to': from, 'name': selfName, 'mic': micOn, 'cam': camOn});
+        if (selfId.compareTo(from) < 0) await _offer(from);
       case 'hello':
-        if (peerId != null && peerId != from) return;
-        peerId = from;
-        await _startMedia();
-        await _ensurePeer();
-        // Both sides can see both ids, so both agree who knocks. The lower id
-        // offers, which keeps one handshake in flight instead of two.
-        _iOffer = selfId.compareTo(from) < 0;
-        if (_iOffer) {
-          if (!_sentOffer) await _makeOffer();
-        } else {
-          _armFallback();
-        }
+        _member(from, message['name'] as String?);
+        if (selfId.compareTo(from) < 0) await _offer(from);
       case 'offer':
-        if (peerId != null && peerId != from) return;
-        peerId = from;
-        await _startMedia();
-        await _ensurePeer();
-        await _acceptOffer(message);
+        _member(from, message['name'] as String?);
+        await _acceptOffer(from, message);
       case 'answer':
-        await _acceptAnswer(message);
+        await _acceptAnswer(from, message);
       case 'ice':
-        await _acceptCandidate(message);
+        await _acceptCandidate(from, message);
+      case 'state':
+        final peer = _peers[from];
+        final member = _members[from];
+        final mic = message['mic'] == true;
+        final cam = message['cam'] == true;
+        if (peer != null) {
+          peer.micOn = mic;
+          peer.camOn = cam;
+        }
+        if (member != null) {
+          member.micOn = mic;
+          member.camOn = cam;
+        }
+        notifyListeners();
       case 'bye':
-        _peerLeft();
+        await _dropPeer(from, announce: false);
     }
+    _refreshPhase();
+  }
+
+  CallMember _member(String id, String? name) {
+    final existing = _members[id];
+    if (existing != null) {
+      if (name != null && name.isNotEmpty) existing.name = name;
+      return existing;
+    }
+    final created = CallMember(id: id, name: name?.isNotEmpty == true ? name! : 'مشارك');
+    _members[id] = created;
     notifyListeners();
+    return created;
   }
 
-  /// If the offer never arrives (a dropped broadcast), the waiting side asks
-  /// again and then takes over, rather than sitting in silence forever.
-  void _armFallback() {
-    _nudge?.cancel();
-    _takeover?.cancel();
-    _nudge = Timer(const Duration(seconds: 6), () {
-      if (_disposed || _gotRemote || _sentOffer) return;
-      _send({'t': 'hello'});
+  Future<_Peer> _peerFor(String id, String? name) async {
+    final existing = _peers[id];
+    if (existing != null) {
+      if (name != null && name.isNotEmpty) existing.name = name;
+      if (existing.pc != null) return existing;
+      await _createPeer(existing);
+      return existing;
+    }
+    final created = _Peer(id: id, name: name?.isNotEmpty == true ? name! : 'مشارك');
+    _peers[id] = created;
+    await _createPeer(created);
+    return created;
+  }
+
+  /// One peer connection per other participant. Both sides create the same two
+  /// transceivers up front (one audio, one video), so turning a camera on later
+  /// is a track swap on an existing sender and never a renegotiation.
+  Future<void> _createPeer(_Peer peer) async {
+    final pc = await createPeerConnection({
+      'iceServers': iceServers(),
+      'sdpSemantics': 'unified-plan',
+      'bundlePolicy': 'max-bundle',
     });
-    _takeover = Timer(const Duration(seconds: 12), () {
-      if (_disposed || _gotRemote || _sentOffer) return;
-      _iOffer = true;
-      _makeOffer();
-    });
+
+    final audio = await pc.addTransceiver(
+      kind: RTCRtpMediaType.RTCRtpMediaTypeAudio,
+      init: RTCRtpTransceiverInit(direction: TransceiverDirection.SendRecv),
+    );
+    final video = await pc.addTransceiver(
+      kind: RTCRtpMediaType.RTCRtpMediaTypeVideo,
+      init: RTCRtpTransceiverInit(direction: TransceiverDirection.SendRecv),
+    );
+    peer.audioSender = audio.sender;
+    peer.videoSender = video.sender;
+    final mic = _mic;
+    if (mic != null) await audio.sender.replaceTrack(mic);
+    final cam = _cam;
+    if (cam != null) await video.sender.replaceTrack(cam);
+
+    pc.onIceCandidate = (candidate) {
+      if (candidate.candidate == null || candidate.candidate!.isEmpty) return;
+      _send({'t': 'ice', 'to': peer.id, 'c': candidate.toMap()});
+    };
+
+    pc.onTrack = (event) async {
+      if (event.track.kind != 'video') return; // remote audio plays itself
+      peer.renderer ??= RTCVideoRenderer();
+      try {
+        await peer.renderer!.initialize();
+      } catch (_) {
+        return;
+      }
+      peer.renderer!.srcObject = event.streams.isNotEmpty
+          ? event.streams.first
+          : (await _streamOf(event.track));
+      peer.camOn = true;
+      final member = _members[peer.id];
+      if (member != null) {
+        member.camOn = true;
+        member.renderer = peer.renderer;
+      }
+      notifyListeners();
+    };
+
+    pc.onConnectionState = (state) {
+      switch (state) {
+        case RTCPeerConnectionState.RTCPeerConnectionStateConnected:
+          peer.online = true;
+          peer.iceRestarts = 0;
+          _member(peer.id, peer.name).online = true;
+          _refreshPhase();
+        case RTCPeerConnectionState.RTCPeerConnectionStateConnecting:
+          _refreshPhase();
+        case RTCPeerConnectionState.RTCPeerConnectionStateDisconnected:
+          peer.online = false;
+          _member(peer.id, peer.name).online = false;
+          _retryPeer(peer);
+          _refreshPhase();
+        case RTCPeerConnectionState.RTCPeerConnectionStateFailed:
+          peer.online = false;
+          _member(peer.id, peer.name).online = false;
+          _retryPeer(peer);
+          _refreshPhase();
+        case RTCPeerConnectionState.RTCPeerConnectionStateClosed:
+          peer.online = false;
+          _refreshPhase();
+        default:
+          break;
+      }
+    };
+
+    peer.pc = pc;
   }
 
-  Future<void> _makeOffer() async {
-    final pc = await _ensurePeer();
-    if (_sentOffer) return;
-    final offer = await pc.createOffer();
-    await pc.setLocalDescription(offer);
-    _sentOffer = true;
-    _set(CallPhase.connecting);
-    _send({'t': 'offer', 'sdp': offer.sdp, 'type': offer.type});
+  Future<MediaStream> _streamOf(MediaStreamTrack track) async {
+    final stream = await createLocalMediaStream('remote-${track.id}');
+    await stream.addTrack(track);
+    return stream;
   }
 
-  Future<void> _acceptOffer(Map<String, dynamic> message) async {
-    final pc = await _ensurePeer();
+  Future<void> _offer(String id) async {
+    final peer = await _peerFor(id, _members[id]?.name);
+    if (peer.sentOffer || peer.pc == null) return;
+    final offer = await peer.pc!.createOffer();
+    await peer.pc!.setLocalDescription(offer);
+    peer.sentOffer = true;
+    _send({'t': 'offer', 'to': id, 'sdp': offer.sdp, 'type': offer.type, 'name': selfName});
+    _refreshPhase();
+  }
+
+  Future<void> _acceptOffer(String id, Map<String, dynamic> message) async {
     final sdp = message['sdp'] as String?;
     if (sdp == null) return;
-    // Two offers crossing: the higher id gives way, the lower one keeps its own.
-    if (_sentOffer && selfId.compareTo(peerId ?? '') < 0) return;
-    if (_sentOffer) {
-      _sentOffer = false;
-      try {
-        await pc.setLocalDescription(RTCSessionDescription('', 'rollback'));
-      } catch (_) {
-        // Not every build supports rollback; a fresh peer below covers it.
-      }
-    }
-    await pc.setRemoteDescription(RTCSessionDescription(sdp, 'offer'));
-    _gotRemote = true;
-    await _flushCandidates();
-    final answer = await pc.createAnswer();
-    await pc.setLocalDescription(answer);
-    _set(CallPhase.connecting);
-    _send({'t': 'answer', 'sdp': answer.sdp, 'type': answer.type});
+    final peer = await _peerFor(id, message['name'] as String?);
+    if (peer.sentOffer) return; // the lower id keeps its own offer
+    await peer.pc!.setRemoteDescription(RTCSessionDescription(sdp, 'offer'));
+    peer.gotRemote = true;
+    await _flushCandidates(peer);
+    final answer = await peer.pc!.createAnswer();
+    await peer.pc!.setLocalDescription(answer);
+    _send({'t': 'answer', 'to': id, 'sdp': answer.sdp, 'type': answer.type});
+    _refreshPhase();
   }
 
-  Future<void> _acceptAnswer(Map<String, dynamic> message) async {
-    final pc = _pc;
+  Future<void> _acceptAnswer(String id, Map<String, dynamic> message) async {
     final sdp = message['sdp'] as String?;
-    if (pc == null || sdp == null || !_sentOffer) return;
-    await pc.setRemoteDescription(RTCSessionDescription(sdp, 'answer'));
-    _gotRemote = true;
-    await _flushCandidates();
+    final peer = _peers[id];
+    if (sdp == null || peer?.pc == null || !peer!.sentOffer) return;
+    await peer.pc!.setRemoteDescription(RTCSessionDescription(sdp, 'answer'));
+    peer.gotRemote = true;
+    await _flushCandidates(peer);
   }
 
-  Future<void> _acceptCandidate(Map<String, dynamic> message) async {
+  Future<void> _acceptCandidate(String id, Map<String, dynamic> message) async {
     final raw = message['c'];
     if (raw is! Map) return;
     final candidate = Map<String, dynamic>.from(raw);
-    if (!_gotRemote) {
-      _earlyCandidates.add(candidate);
+    final peer = await _peerFor(id, _members[id]?.name);
+    if (!peer.gotRemote) {
+      peer.earlyCandidates.add(candidate);
       return;
     }
-    final pc = _pc;
-    if (pc == null) return;
-    await pc.addCandidate(RTCIceCandidate(
+    await peer.pc?.addCandidate(RTCIceCandidate(
       candidate['candidate'] as String?,
       candidate['sdpMid'] as String?,
       (candidate['sdpMLineIndex'] as num?)?.toInt(),
     ));
   }
 
-  Future<void> _flushCandidates() async {
-    final pc = _pc;
+  Future<void> _flushCandidates(_Peer peer) async {
+    final pc = peer.pc;
     if (pc == null) return;
-    final waiting = List<Map<String, dynamic>>.from(_earlyCandidates);
-    _earlyCandidates.clear();
+    final waiting = List<Map<String, dynamic>>.from(peer.earlyCandidates);
+    peer.earlyCandidates.clear();
     for (final candidate in waiting) {
       await pc.addCandidate(RTCIceCandidate(
         candidate['candidate'] as String?,
@@ -403,17 +444,47 @@ class LiveCallController extends ChangeNotifier {
     }
   }
 
-  void _peerLeft() {
-    _teardownPeer();
-    _sentOffer = false;
-    _gotRemote = false;
-    _iOffer = false;
-    _iceRestarts = 0;
-    remoteRenderer.srcObject = null;
-    if (phase != CallPhase.ended) {
-      _set(CallPhase.waiting, note: 'الطرف التاني قفل المكالمة.');
+  /// A classmate whose connection broke gets one ICE restart, then the room
+  /// says they dropped instead of pretending they are still there.
+  void _retryPeer(_Peer peer) {
+    if (peer.iceRestarts >= 1) {
+      peer.online = false;
+      return;
     }
-    onPeerLeft?.call();
+    peer.iceRestarts++;
+    Timer(const Duration(seconds: 3), () {
+      if (_disposed || peer.pc == null) return;
+      peer.pc!.restartIce();
+      if (selfId.compareTo(peer.id) < 0) {
+        peer.sentOffer = false;
+        _offer(peer.id);
+      }
+    });
+  }
+
+  Future<void> _dropPeer(String id, {bool announce = true}) async {
+    final peer = _peers.remove(id);
+    _members.remove(id);
+    if (peer != null) {
+      if (announce) _send({'t': 'bye', 'to': id});
+      await peer.pc?.close();
+      peer.renderer?.srcObject = null;
+      peer.renderer?.dispose();
+    }
+    notifyListeners();
+    _refreshPhase();
+  }
+
+  void _refreshPhase() {
+    if (_disposed) return;
+    if (phase == CallPhase.failed || phase == CallPhase.ended) return;
+    if (connectedCount > 0) {
+      _set(CallPhase.live);
+    } else if (_peers.isNotEmpty) {
+      _set(CallPhase.connecting);
+    } else {
+      _set(CallPhase.waiting);
+    }
   }
 
   // ---------------------------------------------------------------- controls
@@ -423,14 +494,65 @@ class LiveCallController extends ChangeNotifier {
     if (track == null) return;
     track.enabled = !track.enabled;
     micOn = track.enabled;
+    final me = _members[selfId];
+    if (me != null) me.micOn = micOn;
+    _send({'t': 'state', 'mic': micOn, 'cam': camOn});
     notifyListeners();
   }
 
-  void toggleCamera() {
-    final track = _cam;
-    if (track == null) return;
-    track.enabled = !track.enabled;
-    camOn = track.enabled;
+  /// Turns the camera on for this person only, and only when they ask.
+  Future<void> toggleCamera() async {
+    if (_cam != null) {
+      await _stopCamera();
+      return;
+    }
+    try {
+      _camStream = await navigator.mediaDevices.getUserMedia({
+        'audio': false,
+        'video': {
+          'facingMode': 'user',
+          'width': 640,
+          'height': 480,
+          'frameRate': 20,
+        },
+      });
+      final tracks = _camStream!.getVideoTracks();
+      if (tracks.isEmpty) {
+        _fail('مفيش كاميرا متاحة على الجهاز.');
+        return;
+      }
+      _cam = tracks.first;
+      for (final peer in _peers.values) {
+        await peer.videoSender?.replaceTrack(_cam);
+      }
+      camOn = true;
+      final me = _members[selfId];
+      if (me != null) me.camOn = true;
+      problem = null;
+      _send({'t': 'state', 'mic': micOn, 'cam': camOn});
+    } on PlatformException catch (e) {
+      final denied = e.code == 'permissionDenied' ||
+          (e.message ?? '').toLowerCase().contains('permission');
+      _fail(denied
+          ? 'الكاميرا محتاجة إذن. افتح إعدادات التطبيق واسمح بيها لو حبيت تشغلها.'
+          : 'مش قادرين نشغل الكاميرا (${e.code}).');
+    } catch (_) {
+      _fail('مش قادرين نشغل الكاميرا.');
+    }
+    notifyListeners();
+  }
+
+  Future<void> _stopCamera() async {
+    for (final peer in _peers.values) {
+      await peer.videoSender?.replaceTrack(null);
+    }
+    await _cam?.stop();
+    _cam = null;
+    _camStream = null;
+    camOn = false;
+    final me = _members[selfId];
+    if (me != null) me.camOn = false;
+    _send({'t': 'state', 'mic': micOn, 'cam': camOn});
     notifyListeners();
   }
 
@@ -438,7 +560,6 @@ class LiveCallController extends ChangeNotifier {
     final track = _cam;
     if (track == null) return;
     await Helper.switchCamera(track);
-    frontCamera = !frontCamera;
     notifyListeners();
   }
 
@@ -454,43 +575,39 @@ class LiveCallController extends ChangeNotifier {
 
   Future<void> retry() async {
     problem = null;
-    _iceRestarts = 0;
-    if (_stream == null) await _startMedia();
-    _set(_stream == null ? CallPhase.failed : CallPhase.waiting);
-    _send({'t': 'hello'});
-  }
-
-  /// Ends the call for both sides but leaves the lesson screen (and the board)
-  /// exactly where it was.
-  Future<void> hangUp() async {
-    _send({'t': 'bye'});
-    _set(CallPhase.ended);
-    await _stopMedia();
-    _teardownPeer();
-    remoteRenderer.srcObject = null;
+    if (_mic == null) await _startMic();
+    _send({'t': 'join', 'name': selfName, 'mic': micOn, 'cam': camOn});
+    for (final peer in _peers.values) {
+      if (peer.pc != null && !peer.online) {
+        peer.iceRestarts = 0;
+        peer.pc!.restartIce();
+        if (selfId.compareTo(peer.id) < 0) {
+          peer.sentOffer = false;
+          await _offer(peer.id);
+        }
+      }
+    }
+    _set(phase == CallPhase.failed ? CallPhase.waiting : phase);
     notifyListeners();
   }
 
-  Future<void> _stopMedia() async {
-    for (final track in _stream?.getTracks() ?? const <MediaStreamTrack>[]) {
-      await track.stop();
+  /// Leaves the room for everybody, and leaves the lesson screen (and the
+  /// board) exactly where it is.
+  Future<void> hangUp() async {
+    _send({'t': 'bye'});
+    for (final id in _peers.keys.toList()) {
+      await _dropPeer(id, announce: false);
     }
-    _stream = null;
+    await _mic?.stop();
     _mic = null;
-    _cam = null;
-    localRenderer.srcObject = null;
+    _micStream = null;
+    await _stopCamera();
+    _set(CallPhase.ended);
   }
 
-  void _teardownPeer() {
-    _pc?.close();
-    _pc = null;
-    _earlyCandidates.clear();
-  }
-
-  void _set(CallPhase next, {String? note}) {
+  void _set(CallPhase next) {
     if (_disposed) return;
     phase = next;
-    problem = note;
     notifyListeners();
   }
 
@@ -504,21 +621,22 @@ class LiveCallController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _nudge?.cancel();
-    _takeover?.cancel();
     _send({'t': 'bye'});
     final channel = _channel;
     if (channel != null) db.removeChannel(channel);
-    _stopMedia();
-    _teardownPeer();
-    localRenderer.dispose();
-    remoteRenderer.dispose();
+    for (final peer in _peers.values) {
+      peer.pc?.close();
+      peer.renderer?.dispose();
+    }
+    _peers.clear();
+    _mic?.stop();
+    _cam?.stop();
     super.dispose();
   }
 }
 
-/// The video panel inside the lesson screen. The board sits below it, on the
-/// same screen, and keeps working whether or not the call connects.
+/// The room as the lesson screen draws it: one tile per person, the camera only
+/// where somebody turned theirs on.
 class LiveCallPanel extends StatelessWidget {
   const LiveCallPanel({super.key, required this.controller});
 
@@ -527,54 +645,30 @@ class LiveCallPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = controller;
+    final people = c.members;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          child: AspectRatio(
-            aspectRatio: 3 / 4,
-            child: Container(
-              color: const Color(0xFF10201C),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (c.hasRemoteVideo)
-                    RTCVideoView(
-                      c.remoteRenderer,
-                      objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
-                      mirror: false,
-                    )
-                  else
-                    _Waiting(phase: c.phase, note: c.problem),
-                  if (c.hasLocalVideo)
-                    Positioned(
-                      left: 10,
-                      top: 10,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          width: 88,
-                          height: 118,
-                          color: Colors.black26,
-                          child: RTCVideoView(
-                            c.localRenderer,
-                            mirror: true,
-                            objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
-                          ),
-                        ),
-                      ),
-                    ),
-                  if (c.hasRemoteVideo && !c.camOn)
-                    const Center(
-                      child: Icon(Icons.videocam_off, color: Colors.white54, size: 44),
-                    ),
-                ],
-              ),
+        if (people.any((m) => m.camOn))
+          SizedBox(
+            height: 150,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: people.where((m) => m.camOn).length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final withCam = people.where((m) => m.camOn).toList()[index];
+                return _VideoTile(member: withCam);
+              },
             ),
           ),
+        if (people.any((m) => m.camOn)) const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [for (final m in people) _PersonChip(member: m)],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         Row(
           children: [
             _RoundButton(
@@ -587,14 +681,15 @@ class LiveCallPanel extends StatelessWidget {
               icon: c.camOn ? Icons.videocam : Icons.videocam_off,
               tooltip: c.camOn ? 'إيقاف الكاميرا' : 'تشغيل الكاميرا',
               on: c.camOn,
-              onTap: c.toggleCamera,
+              onTap: () => c.toggleCamera(),
             ),
-            _RoundButton(
-              icon: Icons.cameraswitch_outlined,
-              tooltip: 'تبديل الكاميرا',
-              on: true,
-              onTap: () => c.flipCamera(),
-            ),
+            if (c.camOn)
+              _RoundButton(
+                icon: Icons.cameraswitch_outlined,
+                tooltip: 'تبديل الكاميرا',
+                on: true,
+                onTap: () => c.flipCamera(),
+              ),
             _RoundButton(
               icon: c.speakerOn ? Icons.volume_up : Icons.volume_down,
               tooltip: c.speakerOn ? 'السماعة' : 'سماعة الأذن',
@@ -606,19 +701,26 @@ class LiveCallPanel extends StatelessWidget {
               TextButton.icon(
                 onPressed: c.retry,
                 icon: const Icon(Icons.refresh),
-                label: const Text('ابدأ المكالمة'),
+                label: const Text('ادخل تاني'),
               )
             else
               TextButton.icon(
                 onPressed: c.hangUp,
                 icon: const Icon(Icons.call_end, color: AppColors.danger),
-                label: const Text('إنهاء', style: TextStyle(color: AppColors.danger)),
+                label: const Text('خروج', style: TextStyle(color: AppColors.danger)),
               ),
           ],
         ),
-        if (c.problem != null && c.phase != CallPhase.live)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            _statusLine(c),
+            style: const TextStyle(fontSize: 12.5, color: AppColors.muted, height: 1.6),
+          ),
+        ),
+        if (c.problem != null)
           Padding(
-            padding: const EdgeInsets.only(top: 4),
+            padding: const EdgeInsets.only(top: 2),
             child: Text(
               c.problem!,
               style: const TextStyle(fontSize: 12.5, color: AppColors.muted, height: 1.6),
@@ -627,47 +729,80 @@ class LiveCallPanel extends StatelessWidget {
       ],
     );
   }
+
+  String _statusLine(LiveCallController c) {
+    final others = c.members.where((m) => !m.isMe).length;
+    return switch (c.phase) {
+      CallPhase.starting => 'بنفتح الميكروفون…',
+      CallPhase.waiting => 'مستنيين باقي المجموعة تدخل. السبورة شغالة عادي.',
+      CallPhase.connecting => 'بيتم الاتصال بـ $others مشارك…',
+      CallPhase.live => 'متصل — $others مشارك معاك في الحصة',
+      CallPhase.failed => 'الصوت مش شغال',
+      CallPhase.ended => 'خرجت من الحصة الصوتية',
+      CallPhase.idle => '',
+    };
+  }
 }
 
-class _Waiting extends StatelessWidget {
-  const _Waiting({required this.phase, this.note});
-  final CallPhase phase;
-  final String? note;
+class _VideoTile extends StatelessWidget {
+  const _VideoTile({required this.member});
+  final CallMember member;
 
   @override
   Widget build(BuildContext context) {
-    final (icon, text) = switch (phase) {
-      CallPhase.starting => (Icons.videocam_outlined, 'بنفتح الكاميرا والميكروفون…'),
-      CallPhase.waiting => (Icons.hourglass_empty, 'مستنيين الطرف التاني يدخل الحصة'),
-      CallPhase.connecting => (Icons.sync, 'بيتم الاتصال…'),
-      CallPhase.live => (Icons.check_circle_outline, 'متصل'),
-      CallPhase.failed => (Icons.wifi_off, 'المكالمة مش شغالة'),
-      CallPhase.ended => (Icons.call_end, 'المكالمة اتقفلت'),
-      CallPhase.idle => (Icons.videocam_outlined, ''),
-    };
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: Colors.white70, size: 34),
-            const SizedBox(height: 10),
-            Text(
-              text,
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600),
-            ),
-            if (phase == CallPhase.connecting || phase == CallPhase.starting) ...[
-              const SizedBox(height: 12),
-              const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white70),
+    final renderer = member.renderer;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        width: 110,
+        color: const Color(0xFF10201C),
+        child: renderer == null
+            ? const Center(child: Icon(Icons.videocam, color: Colors.white38))
+            : RTCVideoView(
+                renderer,
+                mirror: member.isMe,
+                objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
               ),
-            ],
+      ),
+    );
+  }
+}
+
+class _PersonChip extends StatelessWidget {
+  const _PersonChip({required this.member});
+  final CallMember member;
+
+  @override
+  Widget build(BuildContext context) {
+    final online = member.online;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: online ? const Color(0xFFE7F0EE) : const Color(0xFFEEF1EE),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            member.micOn ? Icons.mic : Icons.mic_off,
+            size: 14,
+            color: member.micOn ? AppColors.primary : AppColors.muted,
+          ),
+          const SizedBox(width: 5),
+          Text(
+            member.isMe ? '${member.name} (إنت)' : member.name,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: online ? AppColors.primary : AppColors.muted,
+            ),
+          ),
+          if (!online) ...[
+            const SizedBox(width: 4),
+            const Icon(Icons.cloud_off, size: 13, color: AppColors.muted),
           ],
-        ),
+        ],
       ),
     );
   }
