@@ -88,6 +88,11 @@ begin
   insert into public.group_bookings (booking_number, group_id, student_id, seat_status, price_egp, currency, confirmed_at)
   values ('UI-' || floor(random() * 900000 + 100000)::text, v_group_lesson, v_student, 'confirmed', 150, 'EGP', now());
 
+  -- The group's single chat room, made the same way a real booking makes it,
+  -- so the walk can photograph it and prove the teacher and the student are in
+  -- the same room.
+  perform app.ensure_group_conversation(v_group_lesson);
+
   insert into public.lesson_sessions (group_id, provider, room_name, status, scheduled_start, scheduled_end, recording_enabled)
   values (v_group_lesson, 'webrtc', 'room-' || substr(v_group_lesson::text, 1, 8), 'scheduled',
           now() + interval '1 day', now() + interval '1 day 1 hour', false)
@@ -135,6 +140,10 @@ begin
   -- The audit trail keeps its own reference to the account, so it has to go
   -- first or the profile delete is refused with 23503.
   delete from public.financial_audit_logs where actor_id = any(v_ids) or entity_id = any(v_ids);
+  delete from public.messages where sender_id = any(v_ids);
+  delete from public.conversation_members where profile_id = any(v_ids);
+  delete from public.conversations
+   where group_id in (select id from public.lesson_groups where teacher_id = any(v_ids));
   delete from public.lesson_reports where reporter_id = any(v_ids) or subject_id = any(v_ids);
   delete from public.student_transfers where student_id = any(v_ids);
   delete from public.lesson_sessions

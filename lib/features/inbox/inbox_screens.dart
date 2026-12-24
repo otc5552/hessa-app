@@ -257,7 +257,12 @@ class ConversationsScreen extends ConsumerWidget {
                         CircleAvatar(
                           radius: 20,
                           backgroundColor: const Color(0xFFE7F0EE),
-                          child: Icon(c['type'] == 'support' ? Icons.support_agent : Icons.person_outline,
+                          child: Icon(
+                              c['type'] == 'support'
+                                  ? Icons.support_agent
+                                  : c['type'] == 'group'
+                                      ? Icons.groups_outlined
+                                      : Icons.person_outline,
                               size: 20, color: AppColors.primary),
                         ),
                         const SizedBox(width: 12),
@@ -268,9 +273,14 @@ class ConversationsScreen extends ConsumerWidget {
                               Text(
                                 c['type'] == 'support'
                                     ? 'الدعم'
-                                    : (c['other_name'] as String? ?? '').isEmpty
-                                        ? (c['title'] as String? ?? '')
-                                        : c['other_name'] as String,
+                                    // A group room is the group's room: naming it
+                                    // after one of its members would be a lie as
+                                    // soon as a second student joins.
+                                    : c['type'] == 'group'
+                                        ? (c['title'] as String? ?? 'المجموعة')
+                                        : (c['other_name'] as String? ?? '').isEmpty
+                                            ? (c['title'] as String? ?? '')
+                                            : c['other_name'] as String,
                                 style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                               ),
                               Text(last?['body'] as String? ?? (c['title'] as String? ?? ''),
@@ -292,6 +302,23 @@ class ConversationsScreen extends ConsumerWidget {
     );
   }
 }
+
+/// The room itself: its type, its title, and the names of its members, so a
+/// group room can say who said what instead of showing anonymous bubbles.
+final conversationInfoProvider = FutureProvider.family<Map<String, dynamic>?, String>((ref, id) async {
+  final db = ref.watch(supabaseProvider);
+  final rows = await db.from('conversations').select('id, type, title').eq('id', id).limit(1);
+  if (rows.isEmpty) return null;
+  final members = await db
+      .from('conversation_members')
+      .select('profile_id, profiles(full_name)')
+      .eq('conversation_id', id);
+  final names = <String, String>{
+    for (final m in (members as List))
+      m['profile_id'] as String: ((m['profiles'] as Map?)?['full_name'] as String? ?? ''),
+  };
+  return {...Map<String, dynamic>.from(rows.first), 'names': names};
+});
 
 final threadProvider = FutureProvider.family<List<Map<String, dynamic>>, String>((ref, conversationId) async {
   final rows = await ref
@@ -350,6 +377,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   Widget build(BuildContext context) {
     final me = ref.watch(currentUserProvider)?.id;
     final thread = ref.watch(threadProvider(widget.conversationId));
+    final info = ref.watch(conversationInfoProvider(widget.conversationId)).valueOrNull;
+    final isGroupRoom = info?['type'] == 'group';
+    final names = (info?['names'] as Map?)?.cast<String, String>() ?? const <String, String>{};
     return Scaffold(
       appBar: AppBar(title: const Text('المحادثة')),
       body: Column(
@@ -380,6 +410,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
+                                if (isGroupRoom && !mine)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 2),
+                                    child: Text(
+                                      names[m['sender_id'] as String?] ?? '',
+                                      style: const TextStyle(
+                                          fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.primary),
+                                    ),
+                                  ),
                                 Text(m['body'] as String? ?? '',
                                     style: TextStyle(color: mine ? Colors.white : AppColors.ink, height: 1.4)),
                                 const SizedBox(height: 4),

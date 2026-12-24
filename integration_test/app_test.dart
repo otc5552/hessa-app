@@ -255,6 +255,35 @@ void main() {
       }
     });
 
+    // 5. The group's chat room: one room for the group, not one per student.
+    await step(tester, '14-16-chat', () async {
+      await signOut(tester);
+      await settle(tester, 1500);
+      await signIn(tester, studentEmail, studentPassword);
+      if (!await waitFor(tester, 'المعلمون', 40)) {
+        debugPrint('MISS home before the chat');
+        return;
+      }
+      if (!await tapAppBarIcon(tester, Icons.chat_bubble_outline)) return;
+      final listed = await waitFor(tester, 'تأسيس عربي — مجموعة مغلقة', 25);
+      debugPrint(listed ? 'OK chats list' : 'FAIL chats list did not load');
+      await snap('14-chats');
+      if (!listed) return;
+      await tapText(tester, 'تأسيس عربي — مجموعة مغلقة');
+      final open = await waitFor(tester, 'المحادثة', 25);
+      debugPrint(open ? 'OK chat room' : 'FAIL chat room did not open');
+      await tester.enterText(find.byType(TextField).first, 'السلام عليكم');
+      await settle(tester, 800);
+      await snap('15-chat-room');
+      if (await tapIcon(tester, Icons.send)) {
+        await settle(tester, 2500);
+        await snap('16-chat-sent');
+      } else {
+        debugPrint('MISS send');
+      }
+      await goBack(tester);
+    });
+
     // 5. The lesson screen and its whiteboard, from the bookings list.
     await step(tester, '08-10-lesson-board', () async {
       await signOut(tester);
