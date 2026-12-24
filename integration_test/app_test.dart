@@ -59,8 +59,9 @@ void main() {
   }
 
   Future<void> signIn(WidgetTester tester, String email, String password) async {
-    // The welcome screen is the app's first page; its second door is login.
-    await tapText(tester, 'تسجيل الدخول', last: true);
+    // The welcome screen is the app's first page; its second door is
+    // "عندي حساب", and the login screen's own submit button is "تسجيل الدخول".
+    await tapText(tester, 'عندي حساب');
     final fields = find.byType(TextFormField);
     if (fields.evaluate().length >= 2) {
       await tester.enterText(fields.at(0), email);
@@ -97,7 +98,7 @@ void main() {
 
     // 1. The first screen and the login form.
     await snap('01-welcome');
-    await tapText(tester, 'تسجيل الدخول', last: true);
+    await tapText(tester, 'عندي حساب');
     await snap('02-login');
 
     // 2. Student home.
