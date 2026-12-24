@@ -95,8 +95,10 @@ begin
 
   -- One transfer waiting for the owner's review, so the owner console's
   -- التحويلات tab lists a row instead of the empty state.
-  insert into public.student_transfers (student_id, group_id, amount_egp, sender_number, transfer_date, status)
-  values (v_student, v_group_pay, 120, '01000000001', current_date, 'submitted');
+  insert into public.student_transfers (student_id, group_id, amount_egp, sender_number, sender_name, transfer_date, status)
+  values (v_student, v_group_pay,
+          (select coalesce(student_price_egp, 100) from public.educational_stages where id = v_stage),
+          '01000000001', 'طالب تجربة', current_date, 'submitted');
 
   -- One report in the owner's queue.
   insert into public.lesson_reports (reporter_id, reporter_role, subject_id, subject_role, group_id, kind, details)
