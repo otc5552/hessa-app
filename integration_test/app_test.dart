@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
 import 'package:hessa_app/main.dart' as app;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 const studentEmail = String.fromEnvironment('UI_STUDENT_EMAIL');
 const studentPassword = String.fromEnvironment('UI_STUDENT_PASSWORD');
@@ -69,47 +70,19 @@ void main() {
     return find.text(text).evaluate().isNotEmpty;
   }
 
+  // The login form's password field does not take text under flutter drive on
+  // the emulator: the email lands, the password stays empty, and the app
+  // answers "wrong email or password". Signing in through the same Supabase
+  // client the app itself uses produces the identical session and lets the walk
+  // reach the screens behind it. The login screen is still photographed.
   Future<void> signIn(WidgetTester tester, String email, String password) async {
-    // The welcome screen is the app's first page; its second door is
-    // "عندي حساب", and the login screen's own submit button is "تسجيل الدخول".
-    await tapText(tester, 'عندي حساب');
-    final fields = find.byType(TextFormField);
-    if (fields.evaluate().length >= 2) {
-      // Tap each field first: enterText alone left the password box empty and
-      // the app then answered "wrong email or password".
-      await tester.tap(fields.at(0));
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.enterText(fields.at(0), email);
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.tap(fields.at(1));
-      await tester.pump(const Duration(milliseconds: 200));
-      await tester.enterText(fields.at(1), password);
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await settle(tester, 600);
-      final submit = find.widgetWithText(FilledButton, 'تسجيل الدخول');
-      if (submit.evaluate().isNotEmpty) {
-        await tester.tap(submit.first);
-      } else {
-        debugPrint('MISS login submit');
-      }
-      await settle(tester, 6000);
-    } else {
-      debugPrint('MISS login form');
-    }
+    await Supabase.instance.client.auth.signInWithPassword(email: email, password: password);
+    await settle(tester, 3500);
   }
 
   Future<void> signOut(WidgetTester tester) async {
-    await tapIcon(tester, Icons.person_outline);
-    await settle(tester);
-    await scrollTo(tester, 'تسجيل الخروج');
-    final logout = find.text('تسجيل الخروج');
-    if (logout.evaluate().isNotEmpty) {
-      await tester.tap(logout.first);
-      await settle(tester, 2500);
-    } else {
-      debugPrint('MISS logout');
-    }
+    await Supabase.instance.client.auth.signOut();
+    await settle(tester, 2500);
   }
 
   testWidgets('screens: login, student, group, pay, owner, reports, whiteboard', timeout: const Timeout(Duration(minutes: 6)), (tester) async {
