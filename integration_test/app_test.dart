@@ -26,10 +26,14 @@ void main() {
     debugPrint('SHOT $name');
   }
 
+  // pumpAndSettle waits for the frame stream to go quiet, and the real app has
+  // screens that never do (a spinner, a blinking cursor, the realtime socket).
+  // On the emulator that turned into a twenty-minute hang, so this waits with
+  // bounded pumps instead: pump, wait wall-clock, pump.
   Future<void> settle(WidgetTester tester, [int ms = 1500]) async {
-    await tester.pumpAndSettle(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 120));
     await Future<void>.delayed(Duration(milliseconds: ms));
-    await tester.pumpAndSettle(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 120));
   }
 
   Future<bool> tapText(WidgetTester tester, String text, {bool last = false}) async {
@@ -81,7 +85,7 @@ void main() {
     }
   }
 
-  testWidgets('screens: login, student, group, pay, owner, reports, whiteboard', (tester) async {
+  testWidgets('screens: login, student, group, pay, owner, reports, whiteboard', timeout: const Timeout(Duration(minutes: 6)), (tester) async {
     app.main();
     await settle(tester, 5000);
 
@@ -89,7 +93,7 @@ void main() {
     // has been converted to an image once; without this every takeScreenshot
     // throws "Call convertFlutterSurfaceToImage() before taking a screenshot".
     await binding.convertFlutterSurfaceToImage();
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 200));
 
     // 1. The first screen and the login form.
     await snap('01-welcome');

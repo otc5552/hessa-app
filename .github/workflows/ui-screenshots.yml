@@ -18,6 +18,12 @@ on:
   push:
     branches: [main]
 
+concurrency:
+  # One emulator at a time: two runs would fight over the same fixture accounts
+  # and each other's teardown.
+  group: ui-screenshots
+  cancel-in-progress: false
+
 jobs:
   ui:
     name: Emulator run
@@ -118,6 +124,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Run the app on the emulator and capture screenshots
+        timeout-minutes: 15
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 33
