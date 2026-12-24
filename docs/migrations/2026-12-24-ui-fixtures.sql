@@ -93,6 +93,11 @@ begin
           now() + interval '1 day', now() + interval '1 day 1 hour', false)
   returning id into v_session;
 
+  -- One transfer waiting for the owner's review, so the owner console's
+  -- التحويلات tab lists a row instead of the empty state.
+  insert into public.student_transfers (student_id, group_id, amount_egp, sender_number, transfer_date, status)
+  values (v_student, v_group_pay, 120, '01000000001', current_date, 'submitted');
+
   -- One report in the owner's queue.
   insert into public.lesson_reports (reporter_id, reporter_role, subject_id, subject_role, group_id, kind, details)
   values (v_student, 'student', v_teacher, 'teacher', v_group_lesson, 'late',
@@ -129,6 +134,7 @@ begin
   -- first or the profile delete is refused with 23503.
   delete from public.financial_audit_logs where actor_id = any(v_ids) or entity_id = any(v_ids);
   delete from public.lesson_reports where reporter_id = any(v_ids) or subject_id = any(v_ids);
+  delete from public.student_transfers where student_id = any(v_ids);
   delete from public.lesson_sessions
    where group_id in (select id from public.lesson_groups where teacher_id = any(v_ids));
   delete from public.group_bookings

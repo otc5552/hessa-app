@@ -286,9 +286,14 @@ class _GroupCard extends StatelessWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              Text(group['teacher_name'] as String? ?? '',
-                  style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-              const Spacer(),
+              // The teacher's name is as long as the teacher made it, and the
+              // seats chip has to stay on the card: the name gives way.
+              Expanded(
+                child: Text(group['teacher_name'] as String? ?? '',
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+              ),
+              const SizedBox(width: 8),
               SeatsRow(booked: booked, cap: cap),
             ],
           ),

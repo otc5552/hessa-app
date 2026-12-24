@@ -503,19 +503,33 @@ class StartRouterScreen extends ConsumerWidget {
           });
           return const Scaffold(body: Center(child: CircularProgressIndicator()));
         }
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!context.mounted) return;
-          if (role == 'teacher') {
-            context.go('/teacher');
-          } else if (role == 'admin') {
-            context.go('/owner');
-          } else {
-            final student = ref.read(myStudentProfileProvider).valueOrNull;
+        if (role == 'teacher' || role == 'admin') {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (context.mounted) context.go(role == 'teacher' ? '/teacher' : '/owner');
+          });
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
+        // A student's home depends on a second query, and the first version of
+        // this read that query instead of watching it: on a cold start the row
+        // had not loaded yet, valueOrNull was null, and every student was sent
+        // to the onboarding form even with a stage and a grade already saved.
+        // Wait for the row, then decide.
+        return ref.watch(myStudentProfileProvider).when(
+          loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
+          error: (e, _) => Scaffold(
+            body: ErrorView(
+              message: friendlyError(e),
+              onRetry: () => ref.invalidate(myStudentProfileProvider),
+            ),
+          ),
+          data: (student) {
             final done = student?['onboarding_completed'] == true;
-            context.go(done ? '/home' : '/onboarding/student');
-          }
-        });
-        return const Scaffold(body: Center(child: CircularProgressIndicator()));
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (context.mounted) context.go(done ? '/home' : '/onboarding/student');
+            });
+            return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          },
+        );
       },
     );
   }
