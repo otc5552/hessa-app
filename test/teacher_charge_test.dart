@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:hessa_app/core/providers.dart';
 import 'package:hessa_app/features/inbox/inbox_screens.dart';
 import 'package:hessa_app/features/teacher/teacher_screens.dart';
 

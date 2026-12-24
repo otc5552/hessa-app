@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:hessa_app/features/student/pay_group_screen.dart';
+import 'package:hessa_app/features/student/student_screens.dart';
 
 void main() {
   // What the receiving-account row says today. It is written for teachers
