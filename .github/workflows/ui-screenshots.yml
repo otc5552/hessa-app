@@ -95,12 +95,11 @@ jobs:
           profile: pixel_5
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none -memory 2048
-          script: |
-            flutter drive \
-              --driver=test_driver/integration_test.dart \
-              --target=integration_test/app_test.dart \
-              --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk \
-              -d emulator-5554
+          # One line on purpose: the runner hands this to sh as a script, and
+          # backslash continuations arrive as a literal "\" — flutter drive was
+          # then told its target was "\" (run 50663814966, and again on the
+          # first run of this rewrite).
+          script: flutter drive --driver=test_driver/integration_test.dart --target=integration_test/app_test.dart --use-application-binary=build/app/outputs/flutter-apk/app-debug.apk -d emulator-5554
 
       - name: What was captured
         if: always()
