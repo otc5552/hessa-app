@@ -7,6 +7,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 import 'package:hessa_app/core/strings.dart';
 import 'package:hessa_app/features/auth/auth_repo.dart';
@@ -14,6 +15,10 @@ import 'package:hessa_app/features/student/pay_group_screen.dart';
 import 'package:hessa_app/features/student/student_screens.dart';
 
 void main() {
+  // The group screen formats its date with intl; without this the Arabic date
+  // data is missing and the widget throws before anything can be asserted.
+  setUpAll(() async => initializeDateFormatting('ar'));
+
   final bookedGroup = <String, dynamic>{
     'id': 'g1',
     'title': 'مراجعة رياضيات — الصف الأول',
