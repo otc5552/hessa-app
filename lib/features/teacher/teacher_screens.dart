@@ -423,9 +423,9 @@ class WalletScreen extends ConsumerWidget {
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: () async {
-                  if (!isEgyptianWalletNumber(number.text)) {
-                    setState(() => error =
-                        'رقم المحفظة لازم يكون ١١ رقم ويبدأ بـ 010 أو 011 أو 012 أو 015.');
+                  final problem = walletNumberProblem(provider, number.text);
+                  if (problem != null) {
+                    setState(() => error = problem);
                     return;
                   }
                   if (holder.text.trim().isEmpty) {

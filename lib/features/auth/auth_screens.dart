@@ -731,9 +731,10 @@ class _TeacherOnboardingScreenState extends ConsumerState<TeacherOnboardingScree
                           });
                           return;
                         }
-                        if (!isEgyptianWalletNumber(_walletNumber.text)) {
+                        final walletProblem = walletNumberProblem(_provider, _walletNumber.text);
+                        if (walletProblem != null) {
                           setState(() {
-                            _error = 'رقم المحفظة لازم يكون ١١ رقم ويبدأ بـ 010 أو 011 أو 012 أو 015.';
+                            _error = walletProblem;
                             _busy = false;
                           });
                           return;

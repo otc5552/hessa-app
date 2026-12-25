@@ -306,6 +306,9 @@ void main() {
       await settle(tester, 2000);
       // A booking card opens the group, and the lesson is the button there.
       await waitFor(tester, 'ادخل الحصة', 25);
+      // The booked group page is what the owner asked to see: the platform's
+      // number and no teacher wallet.
+      await snap('09-group-booked');
       // The button sits under the booking card, so bring it into view before
       // tapping it: a widget below the fold fails the tap, not the finder.
       final join = await scrollTo(tester, 'ادخل الحصة');

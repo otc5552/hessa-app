@@ -60,15 +60,6 @@ class StudentRepo {
 
   /// The teacher's approved wallet frozen at publish time. Readable only while
   /// the student holds a seat on this group.
-  Future<Map<String, dynamic>?> paymentTarget(String groupId) async {
-    final rows = await db
-        .from('group_payment_targets')
-        .select('provider, account_number, account_holder_name')
-        .eq('group_id', groupId)
-        .limit(1);
-    return rows.isEmpty ? null : Map<String, dynamic>.from(rows.first);
-  }
-
   /// Arabic-aware search: the database folds letter variants (أ/ا, ى/ي, ة/ه)
   /// before matching, so a query typed without hamzas still finds the name.
   Future<List<Map<String, dynamic>>> searchGroups(String query) async {

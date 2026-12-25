@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:hessa_app/core/strings.dart';
 import 'package:hessa_app/features/auth/auth_repo.dart';
 import 'package:hessa_app/features/student/pay_group_screen.dart';
 import 'package:hessa_app/features/student/student_screens.dart';
@@ -66,6 +67,12 @@ void main() {
     expect(find.textContaining('بينك وبين المعلم'), findsNothing);
   });
 
+  test('the fallback cancellation copy sends the student to the platform only', () {
+    expect(S.noRefundNotice.contains('للمعلم'), isFalse);
+    expect(S.noRefundNotice.contains('بينك وبينه'), isFalse);
+    expect(S.noRefundNotice.contains('حساب المنصة'), isTrue);
+  });
+
   group('the teacher wallet number rule', () {
     test('accepts the four Egyptian prefixes', () {
       expect(isEgyptianWalletNumber('01041157149'), isTrue);
@@ -84,6 +91,28 @@ void main() {
       expect(isEgyptianWalletNumber('01341157149'), isFalse, reason: 'no such prefix');
       expect(isEgyptianWalletNumber('+201041157149'), isFalse, reason: 'not a local wallet number');
       expect(isEgyptianWalletNumber('vodafone'), isFalse);
+    });
+  });
+
+  group('a teacher cannot save an unusable wallet', () {
+    test('empty is refused for every provider', () {
+      for (final provider in walletProviders.keys) {
+        expect(walletNumberProblem(provider, '   '), isNotNull, reason: provider);
+      }
+    });
+
+    test('a mobile wallet must be an Egyptian number', () {
+      expect(walletNumberProblem('vodafone_cash', '01041157149'), isNull);
+      expect(walletNumberProblem('etisalat_cash', '01041157149'), isNull,
+          reason: 'the shape is what matters, not which mobile provider');
+      expect(walletNumberProblem('orange_cash', '01341157149'), isNotNull);
+      expect(walletNumberProblem('we_pay', '0104115714'), isNotNull);
+    });
+
+    test('instapay and bank keep the wider rule but are still required', () {
+      expect(walletNumberProblem('instapay', 'mostafa@instapay'), isNull);
+      expect(walletNumberProblem('bank_transfer', 'EG380019000500000000263180002'), isNull);
+      expect(walletNumberProblem('bank_transfer', '123'), isNotNull);
     });
   });
 }

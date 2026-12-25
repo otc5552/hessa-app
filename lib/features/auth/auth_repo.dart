@@ -22,6 +22,25 @@ const walletProviders = <String, String>{
 bool isEgyptianWalletNumber(String raw) =>
     RegExp(r'^01[0125][0-9]{8}$').hasMatch(raw.replaceAll(RegExp(r'[\s-]'), ''));
 
+/// The providers whose number is a mobile wallet, so it has to look like one.
+const mobileWalletProviders = {'vodafone_cash', 'etisalat_cash', 'orange_cash', 'we_pay'};
+
+/// Null when the number is usable for that provider, otherwise the sentence to
+/// show the teacher. Empty is never usable: the wallet is how the platform
+/// sends him his money, so a teacher without one cannot be paid.
+String? walletNumberProblem(String provider, String raw) {
+  final value = raw.trim();
+  if (value.isEmpty) {
+    return 'رقم المحفظة مطلوب، وهو الطريقة اللي المنصة بتحوّل بيها فلوسك.';
+  }
+  if (mobileWalletProviders.contains(provider)) {
+    return isEgyptianWalletNumber(value)
+        ? null
+        : 'رقم المحفظة لازم يكون ١١ رقم ويبدأ بـ 010 أو 011 أو 012 أو 015.';
+  }
+  return value.replaceAll(RegExp(r'[\s-]'), '').length < 6 ? 'رقم الحساب قصير أوي.' : null;
+}
+
 class AuthRepo {
   AuthRepo(this.db);
   final SupabaseClient db;
