@@ -53,7 +53,7 @@ final videoLimitsProvider = FutureProvider<Map<String, dynamic>>((ref) async {
   return Map<String, dynamic>.from(row as Map);
 });
 
-/// The teacher's side of the approval: the five documents the owner reviews,
+/// The teacher's side of the approval: the four documents the owner reviews,
 /// uploaded to a private bucket, with the ID expiry and the video's length the
 /// review checks.
 class TeacherDocumentsScreen extends ConsumerStatefulWidget {
@@ -222,7 +222,7 @@ class _TeacherDocumentsScreenState extends ConsumerState<TeacherDocumentsScreen>
         children: [
           const AppCard(
             child: Text(
-              'قبل ما الإدارة تعتمد حسابك، لازم ترفع الخمس أوراق دي: البطاقة وجهين، إثبات المؤهل، السيرة الذاتية، وفيديو قصير بتشرح فيه. الملفات بتتخزن في مكان خاص، والإدارة بس اللي بتشوفها.',
+              'قبل ما الإدارة تعتمد حسابك، لازم ترفع الأربع أوراق دي: البطاقة وجهين، إثبات المؤهل، وفيديو قصير بتشرح فيه. السيرة الذاتية وكارنيه النقابة وفيديو تاني اختياريين ومش شرط للاعتماد. الملفات بتتخزن في مكان خاص، والإدارة بس اللي بتشوفها.',
               style: TextStyle(fontSize: 13, color: AppColors.muted, height: 1.6),
             ),
           ),

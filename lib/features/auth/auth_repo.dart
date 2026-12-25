@@ -15,6 +15,13 @@ const walletProviders = <String, String>{
   'other': 'أخرى',
 };
 
+/// An Egyptian mobile-wallet number: 11 digits, starting 010, 011, 012 or 015.
+/// Spaces and dashes are ignored, so a number copied out of a message still
+/// passes. The teacher's wallet is how the platform sends him his money, so it
+/// is required and it has to be a real shape.
+bool isEgyptianWalletNumber(String raw) =>
+    RegExp(r'^01[0125][0-9]{8}$').hasMatch(raw.replaceAll(RegExp(r'[\s-]'), ''));
+
 class AuthRepo {
   AuthRepo(this.db);
   final SupabaseClient db;

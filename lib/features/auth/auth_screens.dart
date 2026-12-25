@@ -694,9 +694,13 @@ class _TeacherOnboardingScreenState extends ConsumerState<TeacherOnboardingScree
               const SizedBox(height: 12),
               TextField(
                 controller: _walletNumber,
+                keyboardType: TextInputType.phone,
                 textDirection: TextDirection.ltr,
                   textAlign: TextAlign.left,
-                decoration: const InputDecoration(labelText: S.walletNumber),
+                decoration: const InputDecoration(
+                  labelText: '${S.walletNumber} (مطلوب)',
+                  helperText: '١١ رقم، يبدأ بـ 010 أو 011 أو 012 أو 015.',
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -718,6 +722,29 @@ class _TeacherOnboardingScreenState extends ConsumerState<TeacherOnboardingScree
                           _busy = true;
                           _error = null;
                         });
+                        // The wallet number is how the platform pays the
+                        // teacher, so it cannot be skipped or saved empty.
+                        if (_qualification.text.trim().isEmpty) {
+                          setState(() {
+                            _error = 'اكتب مؤهلك الدراسي.';
+                            _busy = false;
+                          });
+                          return;
+                        }
+                        if (!isEgyptianWalletNumber(_walletNumber.text)) {
+                          setState(() {
+                            _error = 'رقم المحفظة لازم يكون ١١ رقم ويبدأ بـ 010 أو 011 أو 012 أو 015.';
+                            _busy = false;
+                          });
+                          return;
+                        }
+                        if (_walletHolder.text.trim().isEmpty) {
+                          setState(() {
+                            _error = 'اكتب اسم صاحب المحفظة.';
+                            _busy = false;
+                          });
+                          return;
+                        }
                         try {
                           await ref.read(authRepoProvider).saveTeacherProfile(
                                 qualification: _qualification.text,

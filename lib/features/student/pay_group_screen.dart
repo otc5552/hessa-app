@@ -137,6 +137,7 @@ class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
   Widget build(BuildContext context) {
     final group = ref.watch(groupDetailsProvider(widget.groupId));
     final account = ref.watch(receivingAccountProvider);
+    final accountNow = account.valueOrNull;
     final mine = ref.watch(myTransferForGroupProvider(widget.groupId));
     // One source for the money: the seat price of the group's stage, which is
     // what the platform charges. The card, the amount field and the line under
@@ -297,6 +298,21 @@ class _PayGroupScreenState extends ConsumerState<PayGroupScreen> {
                 children: [
                   const Text('بيانات التحويل', style: TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 12),
+                  // The account number written out in the box the student reads
+                  // while the wallet app is open - not a pointer to another
+                  // screen. Read-only, so it cannot be edited into a wrong one.
+                  if (accountNow != null) ...[
+                    InputDecorator(
+                      decoration: const InputDecoration(
+                        labelText: 'رقم حساب المنصة اللي بتحوّل عليه',
+                        helperText: 'نفس الرقم اللي فوق، للنسخ.',
+                      ),
+                      child: SelectableText('${accountNow['account_number']}',
+                          textDirection: TextDirection.ltr,
+                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   TextField(
                     controller: _amount,
                     keyboardType: const TextInputType.numberWithOptions(decimal: true),

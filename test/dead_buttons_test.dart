@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:hessa_app/features/auth/auth_screens.dart';
+import 'package:hessa_app/features/student/pay_group_screen.dart';
 import 'package:hessa_app/features/student/student_screens.dart';
 
 void main() {
@@ -44,7 +45,14 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         groupDetailsProvider('g1')
-            .overrideWith((ref) async => {'group': group, 'booking': null, 'target': null}),
+            .overrideWith((ref) async => {'group': group, 'booking': null}),
+        // The group screen reads the platform's receiving account; without the
+        // override it would try the network in a widget test.
+        receivingAccountProvider.overrideWith((ref) async => {
+              'provider': 'vodafone_cash',
+              'account_number': '01041157149',
+              'account_holder_name': 'حِصّة',
+            }),
       ],
       child: MaterialApp.router(routerConfig: router),
     ));

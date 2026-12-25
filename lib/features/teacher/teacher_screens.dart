@@ -310,8 +310,8 @@ class WalletScreen extends ConsumerWidget {
                   SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'الطلاب بيحوّلوا لك على الوسيلة دي مباشرة. حِصّة مش بتستلم فلوس الطلاب. '
-                      'الوسيلة تظهر للطلاب بعد اعتماد الإدارة.',
+                      'ده رقم المحفظة اللي المنصة بتحوّل عليه فلوسك. الطلاب بيدفعوا للمنصة بس '
+                      'ومش بيشوفوا رقمك، فلازم الرقم يكون صح ومفيهوش غلط.',
                       style: TextStyle(fontSize: 13, color: AppColors.muted),
                     ),
                   ),
@@ -423,6 +423,15 @@ class WalletScreen extends ConsumerWidget {
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: () async {
+                  if (!isEgyptianWalletNumber(number.text)) {
+                    setState(() => error =
+                        'رقم المحفظة لازم يكون ١١ رقم ويبدأ بـ 010 أو 011 أو 012 أو 015.');
+                    return;
+                  }
+                  if (holder.text.trim().isEmpty) {
+                    setState(() => error = 'اكتب اسم صاحب المحفظة.');
+                    return;
+                  }
                   try {
                     await ref.read(teacherRepoProvider).addWalletMethod(
                           provider: provider,

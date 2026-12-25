@@ -9,6 +9,7 @@ import '../../core/ui.dart';
 import '../inbox/inbox_screens.dart';
 import '../update/update_banner.dart';
 import '../auth/auth_repo.dart';
+import 'pay_group_screen.dart';
 import 'student_repo.dart';
 
 final studentRepoProvider = Provider<StudentRepo>((ref) => StudentRepo(ref.watch(supabaseProvider)));
@@ -420,7 +421,9 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
           if (data == null) return const EmptyState(message: 'المجموعة غير متاحة.');
           final g = data['group'] as Map<String, dynamic>;
           final booking = data['booking'] as Map<String, dynamic>?;
-          final target = data['target'] as Map<String, dynamic>?;
+          // The platform's receiving account, the only wallet a student is
+          // ever pointed at.
+          final account = ref.watch(receivingAccountProvider).valueOrNull;
           final booked = (g['booked_seats'] ?? 0) as int;
           final cap = (g['max_students'] ?? 4) as int;
           final starts = parseTs(g['starts_at']);
@@ -486,19 +489,25 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
                           textDirection: TextDirection.ltr,
                   textAlign: TextAlign.left,
                           style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-                      if (target != null) ...[
+                      // The money goes to the platform and nowhere else. This
+                      // card used to print the teacher's own wallet, frozen at
+                      // publish time, and told the student the transfer was
+                      // between him and the teacher - the opposite of how the
+                      // seat is actually bought.
+                      if (account != null) ...[
                         const Divider(height: 20),
-                        const Text('حوّل قيمة الحصة للمعلم على:',
+                        const Text('حوّل سعر المقعد على حساب المنصة:',
                             style: TextStyle(fontSize: 13, color: AppColors.muted)),
                         const SizedBox(height: 6),
-                        Text('${walletProviders[target['provider']] ?? target['provider']} — ${target['account_number']}',
+                        SelectableText('${account['account_number']}',
                             textDirection: TextDirection.ltr,
-                  textAlign: TextAlign.left,
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                        Text(target['account_holder_name'] as String? ?? '',
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+                        Text(
+                            '${account['account_holder_name'] ?? ''} • '
+                            '${walletProviders[account['provider']] ?? account['provider'] ?? ''}',
                             style: const TextStyle(fontSize: 12, color: AppColors.muted)),
                         const SizedBox(height: 6),
-                        const Text('حِصّة مش بتستلم فلوس الطلاب؛ التحويل بينك وبين المعلم.',
+                        const Text('التحويل على المنصة بس، والمقعد بيتأكد بعد ما الإدارة تراجع التحويل.',
                             style: TextStyle(fontSize: 12, color: AppColors.muted)),
                       ],
                     ],
@@ -512,7 +521,7 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
               ],
               const SizedBox(height: 10),
               const Text(
-                'بتحوّل على حساب المنصة وترفع صورة التحويل، والمقعد بيتأكد بعد مراجعة الإدارة. المنصة بتسوّي مع المعلم بعد كده.',
+                'بتحوّل على حساب المنصة اللي فوق، وترفع صورة التحويل، والمقعد بيتأكد بعد مراجعة الإدارة.',
                 style: TextStyle(fontSize: 12, color: AppColors.muted, height: 1.5),
               ),
             ],
@@ -539,13 +548,27 @@ class _GroupDetailsScreenState extends ConsumerState<GroupDetailsScreen> {
           ? null
           : () async {
               final notice = await ref.read(studentRepoProvider).cancellationNotice();
+              final account = ref.read(receivingAccountProvider).valueOrNull;
               if (!context.mounted) return;
               final ok = await showDialog<bool>(
                 context: context,
                 builder: (ctx) => AlertDialog(
                   title: const Text(S.cancelBooking),
-                  content: Text(notice.isEmpty ? S.noRefundNotice : notice,
-                      style: const TextStyle(height: 1.6)),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(notice.isEmpty ? S.noRefundNotice : notice,
+                          style: const TextStyle(height: 1.6)),
+                      // The one wallet the student is ever told about, read live
+                      // so the words cannot drift from the account row.
+                      if (account != null) ...[
+                        const SizedBox(height: 12),
+                        Text('التحويل على حساب المنصة بس: ${account['account_number']}',
+                            style: const TextStyle(height: 1.6, fontWeight: FontWeight.w700)),
+                      ],
+                    ],
+                  ),
                   actions: [
                     TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
                     FilledButton(
@@ -602,8 +625,7 @@ final groupDetailsProvider = FutureProvider.family<Map<String, dynamic>?, String
   final group = await repo.group(id);
   if (group == null) return null;
   final booking = await repo.myBookingFor(id);
-  final target = booking == null ? null : await repo.paymentTarget(id);
-  return {'group': group, 'booking': booking, 'target': target};
+  return {'group': group, 'booking': booking};
 });
 
 /// What a seat costs: the price of the group's stage from educational_stages,

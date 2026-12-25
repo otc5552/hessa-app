@@ -50,7 +50,7 @@ class S {
   static const walletNumber = 'رقم المحفظة';
   static const walletHolder = 'اسم صاحب الحساب';
   static const walletPendingNote =
-      'بيانات المحفظة تظهر للطلاب بعد اعتماد الإدارة فقط.';
+      'رقم المحفظة ده هو اللي المنصة بتحوّل عليه فلوسك، والطلاب مش بيشوفوه.';
 
   static const browse = 'المجموعات';
   static const teachers = 'المعلمون';
@@ -69,7 +69,7 @@ class S {
   static const seatConfirmed = 'تم تأكيد المقعد';
   static const cancelBooking = 'إلغاء الحجز';
   static const noRefundNotice =
-      'إلغاء الحجز متاح لك في أي وقت، ويُحرَّر المقعد لغيره. إذا كنت قد دفعت للمعلم فالمبلغ بينك وبينه: حِصّة لا تردّ المبلغ ولا تتوسط فيه.';
+      'إلغاء الحجز متاح لك في أي وقت، ويُحرَّر المقعد لغيره. الفلوس بتتحوّل على حساب المنصة بس، ومفيش تحويل لأي حد تاني.';
   static const amount = 'المبلغ (جنيه)';
   static const sendingNumber = 'الرقم اللي حوّلت منه';
   static const transferDate = 'تاريخ التحويل';
