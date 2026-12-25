@@ -41,3 +41,15 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Signing material and local configuration must never enter the repository.
+# The keystore and android/key.properties are written by CI from repo secrets
+# for the length of a build and deleted afterwards; a plain local checkout
+# falls back to the debug key.
+*.jks
+*.keystore
+*.p12
+android/key.properties
+.env
+.env.*
+!.env.example

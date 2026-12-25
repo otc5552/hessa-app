@@ -16,6 +16,16 @@ if (stableKeyAvailable) {
 }
 
 android {
+    // The lint that runs for release builds (lintVitalRelease) crashes inside
+    // the lint tool's own JavaDoc parser while reading image_picker_android:
+    // "Unexpected failure during lint analysis (this is a bug in lint)". It
+    // analyses, it does not build, and the app's own analysis runs in the
+    // pipeline (flutter analyze + flutter test), so release builds skip it
+    // rather than fail on a tool bug.
+    lint {
+        checkReleaseBuilds = false
+    }
+
     namespace = "com.hessa.hessa_app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion

@@ -34,19 +34,27 @@ jobs:
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      # The fixture RPCs are granted to the service role only, so a signed-in
+      # account cannot seed or delete anything on the live project. This key
+      # never leaves the runner.
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       # Throwaway fixtures, created by this run and deleted by it. They live on
-      # the hessa.test domain so the teardown can find every one of them, and
-      # nothing here is a secret: the accounts do not exist between runs.
+      # the hessa.test domain so the teardown can find every one of them. The
+      # password is generated in this run (see "A password for this run"): it
+      # used to be written here, and once the repository is public that is a
+      # published password for an account on the live project.
       UI_STUDENT_EMAIL: ui.student@hessa.test
       UI_TEACHER_EMAIL: ui.teacher@hessa.test
       UI_OWNER_EMAIL: ui.owner@hessa.test
-      # One password, passed to the app as the three per-role defines below.
-      # Before this the build read UI_STUDENT_PASSWORD and friends, which were
-      # never set, so the app signed in with an empty password and every run
-      # died on "invalid login credentials" after two screenshots.
-      UI_FIXTURE_PASSWORD: HessaUITest-2026x
     steps:
       - uses: actions/checkout@v4
+
+      # One password for this run's three fixture accounts, passed to the app
+      # as the three per-role defines below. It is random per run on purpose:
+      # a fixed one in a public repository would let anybody sign in as a
+      # fixture account while a run is in progress.
+      - name: A password for this run
+        run: echo "UI_FIXTURE_PASSWORD=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
 
       # The runner ships with toolchains this job never uses. Removing them
       # leaves room for the emulator image and the Gradle cache.
@@ -104,13 +112,14 @@ jobs:
               exit 1
             fi
           done
-          T=$(token "$UI_TEACHER_EMAIL")
+          # The seed calls run as the service role: the functions refuse a
+          # signed-in account, because public signup can mint one.
           curl -s -X POST "$SUPABASE_URL/rest/v1/rpc/ui_seed_fixtures" \
-            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "Content-Type: application/json" \
             -d "{\"p_student_email\":\"$UI_STUDENT_EMAIL\",\"p_teacher_email\":\"$UI_TEACHER_EMAIL\"}"
           echo
           curl -s -X POST "$SUPABASE_URL/rest/v1/rpc/ui_seed_owner" \
-            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $T" -H "Content-Type: application/json" \
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "Content-Type: application/json" \
             -d "{\"p_owner_email\":\"$UI_OWNER_EMAIL\"}"
           echo
 
@@ -179,32 +188,15 @@ jobs:
         if: always()
         run: |
           set -uo pipefail
-          token() {
-            curl -s -X POST "$SUPABASE_URL/auth/v1/token?grant_type=password" \
-              -H "apikey: $SUPABASE_ANON_KEY" -H "Content-Type: application/json" \
-              -d "{\"email\":\"$1\",\"password\":\"$UI_FIXTURE_PASSWORD\"}" | jq -r '.access_token // empty'
-          }
-          # If no fixture account can sign in, there is nothing to delete: the
-          # accounts are the anchor the rows hang from, and a run that never
-          # created them (or a run whose accounts are already gone) has no
-          # fixtures to leave behind. A token that works but a teardown that
-          # fails is the case worth failing the job for.
-          signed_in=0
-          for who in "$UI_TEACHER_EMAIL" "$UI_STUDENT_EMAIL" "$UI_OWNER_EMAIL"; do
-            T=$(token "$who")
-            [ -z "$T" ] && continue
-            signed_in=1
-            OUT=$(curl -s -w '\n%{http_code}' -X POST "$SUPABASE_URL/rest/v1/rpc/ui_teardown_fixtures" \
-              -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $T" -H "Content-Type: application/json" -d '{}')
-            CODE=$(printf '%s' "$OUT" | tail -n1)
-            BODY=$(printf '%s' "$OUT" | sed '$d')
-            echo "teardown as $who -> HTTP $CODE $BODY"
-            if [ "$CODE" = "204" ] || [ "$CODE" = "200" ]; then
-              exit 0
-            fi
-          done
-          if [ "$signed_in" = "0" ]; then
-            echo "no fixture account exists; nothing to delete"
+          # One call as the service role: it does not need a fixture account to
+          # sign in, so this works even when a run died before its accounts
+          # could log in - which is exactly when leftovers are most likely.
+          OUT=$(curl -s -w '\n%{http_code}' -X POST "$SUPABASE_URL/rest/v1/rpc/ui_teardown_fixtures" \
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" -H "Content-Type: application/json" -d '{}')
+          CODE=$(printf '%s' "$OUT" | tail -n1)
+          BODY=$(printf '%s' "$OUT" | sed '$d')
+          echo "teardown as the service role -> HTTP $CODE $BODY"
+          if [ "$CODE" = "204" ] || [ "$CODE" = "200" ]; then
             exit 0
           fi
           echo "the fixtures were NOT deleted; they are still in the database" >&2
